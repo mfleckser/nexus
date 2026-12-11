@@ -197,14 +197,6 @@
     gap: 2px;
 }
 
-.task-detail-label {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-}
-
 .task-detail-value {
     margin: 0;
     font-size: 13px;

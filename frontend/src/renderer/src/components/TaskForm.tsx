@@ -1,4 +1,5 @@
 import "./button.css";
+import "./form.css";
 import "./taskForm.css";
 import { useState } from "react";
 import { Task } from "@renderer/types";
@@ -42,7 +43,7 @@ function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): Rea
             }}
         >
             <input
-                className="task-form-input"
+                className="field-input task-form-input"
                 type="text"
                 placeholder="Task title"
                 value={title}
@@ -51,7 +52,7 @@ function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): Rea
                 required
             />
             <textarea
-                className="task-form-input task-form-textarea"
+                className="field-input task-form-input task-form-textarea"
                 placeholder="Description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -60,7 +61,7 @@ function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): Rea
             <label className="task-form-field">
                 <span className="task-form-label">Due</span>
                 <input
-                    className="task-form-input task-form-datetime"
+                    className="field-input task-form-input task-form-datetime"
                     type="datetime-local"
                     value={dueAt}
                     onChange={(e) => setDueAt(e.target.value)}

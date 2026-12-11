@@ -1,4 +1,5 @@
 import "@renderer/components/button.css";
+import "@renderer/components/form.css";
 import "./taskView.css";
 import { useTasks } from "@renderer/features/tasks/useTasks";
 import { useProjects } from "@renderer/features/projects/useProjects";
@@ -131,7 +132,7 @@ function TaskRowContents({
                 <div className="task-row-details">
                     {project && (
                         <div className="task-detail-field">
-                            <span className="task-detail-label">Project</span>
+                            <span className="field-label field-label-sm">Project</span>
                             <p className="task-detail-value">
                                 <Link
                                     className="task-project-link"
@@ -145,20 +146,20 @@ function TaskRowContents({
                         </div>
                     )}
                     <div className="task-detail-field">
-                        <span className="task-detail-label">Description</span>
+                        <span className="field-label field-label-sm">Description</span>
                         <p className={`task-detail-value${task.description ? "" : " muted"}`}>
                             {task.description || "No description"}
                         </p>
                     </div>
                     <div className="task-detail-field">
-                        <span className="task-detail-label">Due</span>
+                        <span className="field-label field-label-sm">Due</span>
                         <p className={`task-detail-value${task.due_at ? "" : " muted"}`}>
                             {formatDueDisplay(task.due_at)}
                         </p>
                     </div>
                     {(timeBlock || canBlockTime) && (
                         <div className="task-detail-field">
-                            <span className="task-detail-label">Time block</span>
+                            <span className="field-label field-label-sm">Time block</span>
                             {timeBlock ? (
                                 <p className="task-detail-value">{timeBlock}</p>
                             ) : (

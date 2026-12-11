@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "./button.css";
+import "./form.css";
 import "./projectModal.css";
 import Modal from "@renderer/components/Modal";
 import { PROJECT_STATUSES, ProjectStatus } from "@renderer/types";
@@ -31,7 +32,7 @@ function Options<T extends string>({
                 <button
                     key={v}
                     type="button"
-                    className={`pm-option${selected === v ? " pm-option-selected" : ""}`}
+                    className={`pill pm-option${selected === v ? " pill-selected" : ""}`}
                     aria-pressed={selected === v}
                     onClick={() => onPick(v)}
                 >
@@ -68,9 +69,9 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
         <Modal onClose={onClose} title={heading}>
             <form className="pm-form" onSubmit={handleSubmit}>
                 <label className="pm-field">
-                    <span className="pm-label">Title</span>
+                    <span className="field-label">Title</span>
                     <input
-                        className="pm-input"
+                        className="field-input pm-input"
                         type="text"
                         placeholder="Project title"
                         value={title}
@@ -79,9 +80,9 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                 </label>
 
                 <label className="pm-field">
-                    <span className="pm-label">Description</span>
+                    <span className="field-label">Description</span>
                     <textarea
-                        className="pm-input pm-textarea"
+                        className="field-input pm-input pm-textarea"
                         placeholder="What is this project about?"
                         rows={3}
                         value={description}
@@ -90,7 +91,7 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                 </label>
 
                 <div className="pm-field">
-                    <span className="pm-label">
+                    <span className="field-label">
                         Type<span className="pm-optional">optional</span>
                     </span>
                     <Options values={PROJECT_TYPES} selected={type} onPick={(t) => setType(type === t ? "" : t)} />
@@ -99,11 +100,11 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                 {initial && (
                     <>
                         <div className="pm-field">
-                            <span className="pm-label">Status</span>
+                            <span className="field-label">Status</span>
                             <Options values={PROJECT_STATUSES} selected={status} onPick={setStatus} />
                         </div>
                         <div className="pm-field pm-field-row">
-                            <span className="pm-label">Show tasks in main view</span>
+                            <span className="field-label">Show tasks in main view</span>
                             <button
                                 type="button"
                                 role="switch"

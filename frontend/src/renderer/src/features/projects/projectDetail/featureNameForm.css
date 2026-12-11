@@ -17,18 +17,5 @@
     min-width: 0;
     padding: 7px 10px;
     background: var(--bg-elevated);
-    color: var(--text-primary);
-    border: 1px solid var(--border-default);
     border-radius: var(--radius-sm);
-    font-size: 13px;
-    outline: none;
-    transition: border-color 0.1s;
-}
-
-.kb-feature-input::placeholder {
-    color: var(--text-muted);
-}
-
-.kb-feature-input:focus {
-    border-color: var(--border-focus);
 }

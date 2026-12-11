@@ -10,14 +10,6 @@
     gap: 6px;
 }
 
-.pm-label {
-    font-size: 11px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-}
-
 .pm-optional {
     margin-left: 6px;
     font-weight: 500;
@@ -27,25 +19,7 @@
 }
 
 .pm-input {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font-size: 13px;
     padding: 9px 11px;
-    transition: border-color 0.1s;
-}
-
-.pm-input::placeholder {
-    color: var(--text-muted);
-}
-
-.pm-input:hover {
-    border-color: var(--border-strong);
-}
-
-.pm-input:focus {
-    border-color: var(--border-focus);
 }
 
 .pm-textarea {
@@ -61,32 +35,9 @@
 }
 
 .pm-option {
-    cursor: pointer;
-    color: var(--text-secondary);
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-pill);
     padding: 5px 14px;
     text-transform: capitalize;
     font-size: 13px;
-    font-weight: 500;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.pm-option:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-}
-
-.pm-option-selected,
-.pm-option-selected:hover {
-    background: var(--accent-muted);
-    border-color: var(--accent-border);
-    color: var(--accent);
 }
 
 .pm-field-row {

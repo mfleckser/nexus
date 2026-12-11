@@ -54,3 +54,13 @@
     border-color: var(--accent-border);
     color: var(--accent);
 }
+
+.field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.field-label-sm {
+    font-size: 10px;
+}

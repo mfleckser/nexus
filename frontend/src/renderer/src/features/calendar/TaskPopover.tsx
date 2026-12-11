@@ -1,4 +1,5 @@
 import "@renderer/components/button.css";
+import "@renderer/components/form.css";
 import "./taskPopover.css";
 import { RefObject, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -106,7 +107,7 @@ function TaskPopover({
                     )}
                     {(timeBlock || canBlockTime) && (
                         <div className="tp-time-block">
-                            <span className="tp-time-block-label">Time block</span>
+                            <span className="field-label field-label-sm">Time block</span>
                             {timeBlock ? (
                                 <span>{timeBlock}</span>
                             ) : (

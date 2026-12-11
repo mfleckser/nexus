@@ -138,14 +138,9 @@
     color: var(--text-primary);
 }
 
-.tp-time-block-label {
+.tp-time-block .field-label {
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--text-muted);
 }
 
 .tp-block-time {

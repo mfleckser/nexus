@@ -1,5 +1,6 @@
 import { useState } from "react";
 import "@renderer/components/button.css";
+import "@renderer/components/form.css";
 import "./featureNameForm.css";
 
 type FeatureNameFormProps = {
@@ -34,7 +35,7 @@ function FeatureNameForm({
         >
             <input
                 type="text"
-                className="kb-feature-input"
+                className="field-input kb-feature-input"
                 placeholder={placeholder}
                 value={name}
                 onChange={(e) => setName(e.target.value)}

@@ -2,6 +2,7 @@ import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react"
 import { Trash2 } from "lucide-react";
 import "@renderer/components/button.css";
 import "@renderer/components/select.css";
+import "@renderer/components/form.css";
 import "./newEventPopover.css";
 import { NewEventDraft } from "@renderer/types";
 import { CATEGORIES } from "@renderer/features/calendar/categories";
@@ -118,7 +119,7 @@ function NewEventPopover({
     // Labels/presets follow the chosen start; fall back while the date input is mid-edit.
     const repeat = useRepeatPicker(initialRrule, initialStart, startAt ?? initialStart);
     const rrule = repeat.rrule;
-    const endInputClass = `nep-input${endAt ? "" : " nep-input-invalid"}`;
+    const endInputClass = `field-input nep-input${endAt ? "" : " nep-input-invalid"}`;
     const canSave = !!title.trim() && startAt !== null && endAt !== null && rrule !== undefined;
 
     useEffect(() => {
@@ -227,7 +228,7 @@ function NewEventPopover({
                 />
 
                 <textarea
-                    className="nep-description"
+                    className="field-input nep-description"
                     placeholder="Description (optional)"
                     aria-label="Description"
                     rows={2}
@@ -237,8 +238,8 @@ function NewEventPopover({
 
                 {extraFields}
 
-                <div className="nep-field-row">
-                    <span className="nep-label" id={`${ids}-category`}>
+                <div className="field-row">
+                    <span className="field-label" id={`${ids}-category`}>
                         Category
                     </span>
                     <div className="nep-category-container" role="group" aria-labelledby={`${ids}-category`}>
@@ -246,7 +247,7 @@ function NewEventPopover({
                             <button
                                 key={cat.name}
                                 type="button"
-                                className={`nep-category-option${category === cat.name ? " nep-category-option-selected" : ""}`}
+                                className={`pill nep-category-option${category === cat.name ? " pill-selected" : ""}`}
                                 aria-pressed={category === cat.name}
                                 onClick={() => setCategory(category === cat.name ? "" : cat.name)}
                             >
@@ -256,14 +257,14 @@ function NewEventPopover({
                     </div>
                 </div>
 
-                <div className="nep-field-row">
+                <div className="field-row">
                     <div className="nep-label-row">
-                        <label className="nep-label" htmlFor={`${ids}-date`}>
+                        <label className="field-label" htmlFor={`${ids}-date`}>
                             Start
                         </label>
                         <button
                             type="button"
-                            className={`nep-chip nep-chip-small${allDay ? " nep-chip-active" : ""}`}
+                            className={`pill nep-chip nep-chip-small${allDay ? " pill-selected" : ""}`}
                             aria-pressed={allDay}
                             onClick={toggleAllDay}
                         >
@@ -273,14 +274,14 @@ function NewEventPopover({
                     <div className="nep-datetime">
                         <input
                             id={`${ids}-date`}
-                            className="nep-input"
+                            className="field-input nep-input"
                             type="date"
                             value={dateStr}
                             onChange={(e) => onStartDateChange(e.target.value)}
                         />
                         {!allDay && (
                             <input
-                                className="nep-input"
+                                className="field-input nep-input"
                                 type="time"
                                 aria-label="Start time"
                                 value={timeStr}
@@ -290,8 +291,8 @@ function NewEventPopover({
                     </div>
                 </div>
 
-                <div className="nep-field-row">
-                    <label className="nep-label" htmlFor={`${ids}-end-date`}>
+                <div className="field-row">
+                    <label className="field-label" htmlFor={`${ids}-end-date`}>
                         End
                     </label>
                     <div className="nep-datetime">
@@ -324,7 +325,7 @@ function NewEventPopover({
                                     <button
                                         key={mins}
                                         type="button"
-                                        className={`nep-chip${active ? " nep-chip-active" : ""}`}
+                                        className={`pill nep-chip${active ? " pill-selected" : ""}`}
                                         aria-pressed={active}
                                         onClick={() => selectPreset(mins)}
                                     >

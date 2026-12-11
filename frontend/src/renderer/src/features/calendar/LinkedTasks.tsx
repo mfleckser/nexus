@@ -1,3 +1,4 @@
+import "@renderer/components/form.css";
 import "./linkedTasks.css";
 import { Task } from "@renderer/types";
 import useToggleComplete from "@renderer/features/calendar/useToggleComplete";
@@ -9,8 +10,8 @@ function LinkedTasks({ tasks }: { tasks: Task[] }): React.JSX.Element | null {
     if (!tasks.length) return null;
 
     return (
-        <div className="nep-field-row">
-            <span className="nep-label">{tasks.length === 1 ? "Task" : "Tasks"}</span>
+        <div className="field-row">
+            <span className="field-label">{tasks.length === 1 ? "Task" : "Tasks"}</span>
             <ul className="linked-tasks">
                 {tasks.map((t) => {
                     const done = t.status === "complete";

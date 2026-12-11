@@ -42,23 +42,9 @@
 }
 
 .nep-description {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font-size: 13px;
     padding: 8px 10px;
     resize: vertical;
     min-height: 44px;
-    transition: border-color 0.1s;
-}
-
-.nep-description::placeholder {
-    color: var(--text-muted);
-}
-
-.nep-description:focus {
-    border-color: var(--border-focus);
 }
 
 .nep-category-container {
@@ -68,46 +54,9 @@
 }
 
 .nep-category-option {
-    cursor: pointer;
-    color: var(--text-secondary);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-pill);
     padding: 4px 12px;
     text-transform: capitalize;
     font-size: 14px;
-    font-weight: 500;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.nep-category-option:hover {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-}
-
-.nep-category-option-selected,
-.nep-category-option-selected:hover {
-    background-color: var(--accent-muted);
-    border-color: var(--accent-border);
-    color: var(--accent);
-}
-
-.nep-field-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.nep-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
 }
 
 .nep-datetime {
@@ -116,20 +65,10 @@
 }
 
 .nep-input {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font-size: 13px;
     padding: 6px 10px;
     flex: 1;
     min-width: 0;
     color-scheme: dark;
-    transition: border-color 0.1s;
-}
-
-.nep-input:focus {
-    border-color: var(--border-focus);
 }
 
 .nep-label-row {
@@ -145,30 +84,8 @@
 }
 
 .nep-chip {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-pill);
-    color: var(--text-secondary);
     font-size: 12px;
-    font-weight: 500;
     padding: 4px 12px;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.nep-chip:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-}
-
-.nep-chip-active {
-    background: var(--accent-muted);
-    border-color: var(--accent-border);
-    color: var(--accent);
 }
 
 .nep-chip-small {

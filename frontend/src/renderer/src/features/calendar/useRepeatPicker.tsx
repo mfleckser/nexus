@@ -73,8 +73,8 @@ export default function useRepeatPicker(
     }
 
     const field = (
-        <div className="nep-field-row">
-            <label className="nep-label" htmlFor={`${id}-repeat`}>
+        <div className="field-row">
+            <label className="field-label" htmlFor={`${id}-repeat`}>
                 Repeat
             </label>
             <div className="select-wrap">
@@ -110,7 +110,7 @@ export default function useRepeatPicker(
                         <code className="nep-repeat-rule">{initialRrule}</code>
                         <button
                             type="button"
-                            className="nep-chip nep-repeat-edit"
+                            className="pill nep-chip nep-repeat-edit"
                             onClick={() => setRepeatTouched(true)}
                         >
                             Replace rule
@@ -121,7 +121,7 @@ export default function useRepeatPicker(
                         <div className="nep-repeat-line">
                             <span className="nep-repeat-text">Every</span>
                             <input
-                                className="nep-input nep-input-narrow"
+                                className="field-input nep-input nep-input-narrow"
                                 type="number"
                                 min={1}
                                 aria-label="Repeat interval"
@@ -152,7 +152,7 @@ export default function useRepeatPicker(
                                         key={day}
                                         type="button"
                                         title={weekdayShort(day)}
-                                        className={`nep-chip nep-weekday${customRepeat.byday.includes(day) ? " nep-chip-active" : ""}`}
+                                        className={`pill nep-chip nep-weekday${customRepeat.byday.includes(day) ? " pill-selected" : ""}`}
                                         aria-pressed={customRepeat.byday.includes(day)}
                                         onClick={() => toggleWeekday(day)}
                                     >
@@ -169,7 +169,7 @@ export default function useRepeatPicker(
                                     <button
                                         key={t}
                                         type="button"
-                                        className={`nep-chip${customRepeat.endType === t ? " nep-chip-active" : ""}`}
+                                        className={`pill nep-chip${customRepeat.endType === t ? " pill-selected" : ""}`}
                                         aria-pressed={customRepeat.endType === t}
                                         onClick={() => updateCustomRepeat({ endType: t })}
                                     >
@@ -180,7 +180,7 @@ export default function useRepeatPicker(
                         </div>
                         {customRepeat.endType === "until" && (
                             <input
-                                className="nep-input"
+                                className="field-input nep-input"
                                 type="date"
                                 aria-label="End date"
                                 min={toDateInput(start)}
@@ -192,7 +192,7 @@ export default function useRepeatPicker(
                         {customRepeat.endType === "count" && (
                             <div className="nep-repeat-line">
                                 <input
-                                    className="nep-input nep-input-narrow"
+                                    className="field-input nep-input nep-input-narrow"
                                     type="number"
                                     min={1}
                                     max={MAX_COUNT}

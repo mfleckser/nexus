@@ -8,28 +8,7 @@
 
 .task-form-input {
     width: 100%;
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
     padding: 8px 10px;
-    font-size: 13px;
-    transition:
-        border-color 0.1s,
-        background-color 0.1s;
-}
-
-.task-form-input::placeholder {
-    color: var(--text-muted);
-}
-
-.task-form-input:hover {
-    border-color: var(--border-strong);
-}
-
-.task-form-input:focus {
-    border-color: var(--border-focus);
-    background: var(--bg-surface);
 }
 
 .task-form-textarea {
