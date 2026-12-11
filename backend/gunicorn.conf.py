@@ -1,11 +1,6 @@
 """gunicorn settings for the always-on backend (run via backend/serve)."""
 
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from app.config import port  # noqa: E402
+from app.config import port  # gunicorn puts its cwd (backend/, see serve) on sys.path first
 
 # Localhost only: off-machine clients come in through `tailscale serve` (HTTPS).
 bind = f"127.0.0.1:{port()}"
