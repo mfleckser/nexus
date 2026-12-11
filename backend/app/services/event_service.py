@@ -72,6 +72,7 @@ def _load_events(start: str, end: str):
             supabase.table("events")
             .select("recurring_event_id,original_start_at")
             .in_("recurring_event_id", [m["id"] for m in masters])
+            .lt("original_start_at", end)
             .execute()
         ).data
         for r in rows:
