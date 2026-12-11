@@ -9,6 +9,8 @@ Reads keyed by arbitrary arguments (event windows: any (start, end) range)
 form a family: each one's key comes from family_key(FAMILY, *args), and
 invalidate(FAMILY) drops every member at once."""
 
+import threading
+
 from flask_caching import Cache
 
 cache = Cache()
@@ -33,6 +35,10 @@ _generations: dict[str, int] = {}
 # Keys stored per family, so invalidate(family) can delete them (dead
 # entries would otherwise count toward SimpleCache's threshold until the TTL).
 _members: dict[str, set[str]] = {}
+# An invalidate landing between a load's generation check and its store would
+# delete nothing and the pre-write rows would be stored: the two exclude each
+# other (loaders run outside it).
+_lock = threading.Lock()
 
 
 def family_key(family: str, *args) -> str:
@@ -49,18 +55,20 @@ def get_or_load(key: str, loader, family: str = None):
     if value is None:
         generation = _generations.get(family or key, 0)
         value = loader()
-        if _generations.get(family or key, 0) == generation:
-            cache.set(key, value)
-            if family:
-                _members.setdefault(family, set()).add(key)
+        with _lock:
+            if _generations.get(family or key, 0) == generation:
+                cache.set(key, value)
+                if family:
+                    _members.setdefault(family, set()).add(key)
     return value
 
 
 def invalidate(*keys: str):
     # Not cache.delete_many: Flask-Caching's version stops at the first key
     # that isn't cached (unless CACHE_IGNORE_ERRORS is set).
-    for key in keys:
-        _generations[key] = _generations.get(key, 0) + 1
-        cache.delete(key)
-        for member in _members.pop(key, ()):
-            cache.delete(member)
+    with _lock:
+        for key in keys:
+            _generations[key] = _generations.get(key, 0) + 1
+            cache.delete(key)
+            for member in _members.pop(key, ()):
+                cache.delete(member)

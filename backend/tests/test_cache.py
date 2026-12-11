@@ -1,12 +1,24 @@
 """Cached reads and their invalidation, including across entities via FK
 on-delete actions."""
 
+import threading
 import unittest
 from unittest import mock
 
 from app_case import AppTestCase
 
+from app.extensions.cache import EVENTS, TASKS, cache, family_key, get_or_load, invalidate
 from app.services import event_service as es
+
+
+def invalidating(name):
+    """A loader during which a write lands, invalidating `name`."""
+
+    def loader():
+        invalidate(name)
+        return ["stale"]
+
+    return loader
 
 
 class CacheTest(AppTestCase):
@@ -26,15 +38,31 @@ class CacheTest(AppTestCase):
         return self.request("POST", "/api/tasks", {"title": "T", **body}, status=201)
 
     def test_load_racing_an_invalidate_is_not_cached(self):
-        from app.extensions.cache import TASKS, cache, get_or_load, invalidate
+        with self.app.app_context():
+            for key, family in ((TASKS, None), (family_key(EVENTS, "a", "b"), EVENTS)):
+                with self.subTest(key=key):
+                    self.assertEqual(get_or_load(key, invalidating(family or key), family), ["stale"])
+                    self.assertIsNone(cache.get(key))
+            # Later reads of the family get a key of its new generation.
+            self.assertNotEqual(family_key(EVENTS, "a", "b"), key)
+
+    def test_invalidate_racing_a_store_is_not_lost(self):
+        def write():
+            with self.app.app_context():
+                invalidate(TASKS)
+
+        writer = threading.Thread(target=write)
+        real_set = cache.set
+
+        def store_racing_a_write(*args):
+            writer.start()
+            writer.join(timeout=0.2)  # unlocked, the write would delete nothing here
+            return real_set(*args)
 
         with self.app.app_context():
-
-            def loader():
-                invalidate(TASKS)  # a write lands while this read is in flight
-                return ["stale"]
-
-            self.assertEqual(get_or_load(TASKS, loader), ["stale"])
+            with mock.patch.object(cache, "set", side_effect=store_racing_a_write):
+                get_or_load(TASKS, lambda: ["stale"])
+            writer.join()
             self.assertIsNone(cache.get(TASKS))
 
     def test_event_window_read_racing_a_write_is_not_cached(self):
@@ -54,8 +82,6 @@ class CacheTest(AppTestCase):
         self.assertEqual(self.queries_for(path), 0)  # and that one is cached
 
     def test_invalidating_a_family_deletes_its_windows(self):
-        from app.extensions.cache import EVENTS, cache, family_key, invalidate
-
         path = "/api/events?start=2026-10-01T00:00:00Z&end=2026-10-02T00:00:00Z"
         with self.app.app_context():
             self.get(path)
@@ -63,20 +89,6 @@ class CacheTest(AppTestCase):
             self.assertIsNotNone(cache.get(key))
             invalidate(EVENTS)
             self.assertIsNone(cache.get(key))
-
-    def test_family_load_racing_an_invalidate_is_not_cached(self):
-        from app.extensions.cache import EVENTS, cache, family_key, get_or_load, invalidate
-
-        with self.app.app_context():
-            key = family_key(EVENTS, "a", "b")
-
-            def loader():
-                invalidate(EVENTS)  # a write lands while this read is in flight
-                return ["stale"]
-
-            self.assertEqual(get_or_load(key, loader, EVENTS), ["stale"])
-            self.assertIsNone(cache.get(key))
-            self.assertNotEqual(family_key(EVENTS, "a", "b"), key)
 
     def test_reads_are_cached(self):
         p = self.project()
