@@ -2,6 +2,8 @@ import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, NotebookText } from "lucide-react";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
 import useDismiss from "@renderer/hooks/useDismiss";
+import FeatureNameForm from "./FeatureNameForm";
+import "./featureLabel.css";
 
 type FeatureLabelProps = {
     name: string;
@@ -34,7 +36,6 @@ function FeatureLabel({
 }: FeatureLabelProps): React.JSX.Element {
     const [menuOpen, setMenuOpen] = useState(false);
     const [editing, setEditing] = useState(false);
-    const [editInput, setEditInput] = useState(name);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
     const menuRef = useRef<HTMLDivElement>(null);
 
@@ -48,54 +49,18 @@ function FeatureLabel({
         mountedRef.current = true;
     }, [editing]);
 
-    const handleEditSubmit = () => {
-        const next = editInput.trim();
-        if (!next) return;
-        onEdit?.(next);
-        setEditing(false);
-    };
-
-    const handleEditCancel = () => {
-        setEditInput(name);
-        setEditing(false);
-    };
-
     if (editing) {
         return (
-            <form
+            <FeatureNameForm
+                initial={name}
+                submitLabel="Save"
                 className="kb-feature-edit-form"
-                onSubmit={(e) => {
-                    e.preventDefault();
-                    handleEditSubmit();
+                onSubmit={(next) => {
+                    onEdit?.(next);
+                    setEditing(false);
                 }}
-            >
-                <input
-                    type="text"
-                    className="kb-feature-input"
-                    value={editInput}
-                    onChange={(e) => setEditInput(e.target.value)}
-                    onKeyDown={(e) => {
-                        if (e.key === "Escape") handleEditCancel();
-                    }}
-                    autoFocus
-                />
-                <div className="kb-feature-edit-actions">
-                    <button
-                        type="submit"
-                        className="kb-feature-btn kb-feature-btn-primary"
-                        disabled={!editInput.trim()}
-                    >
-                        Save
-                    </button>
-                    <button
-                        type="button"
-                        className="kb-feature-btn kb-feature-btn-secondary"
-                        onClick={handleEditCancel}
-                    >
-                        Cancel
-                    </button>
-                </div>
-            </form>
+                onCancel={() => setEditing(false)}
+            />
         );
     }
 
@@ -143,7 +108,6 @@ function FeatureLabel({
                                 type="button"
                                 onClick={() => {
                                     setMenuOpen(false);
-                                    setEditInput(name);
                                     setEditing(true);
                                 }}
                             >

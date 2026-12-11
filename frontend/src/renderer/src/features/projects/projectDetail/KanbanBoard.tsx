@@ -6,6 +6,7 @@ import { Feature, Project, Task, TaskStatus } from "@renderer/types";
 import TaskCard from "./TaskCard";
 import TaskDetailModal from "./TaskDetailModal";
 import FeatureLabel from "./FeatureLabel";
+import FeatureNameForm from "./FeatureNameForm";
 import FeatureNotesDrawer from "./FeatureNotesDrawer";
 import { discardedNotes, unsavedNotes } from "./notesDrafts";
 import { useProjects } from "../useProjects";
@@ -102,8 +103,7 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
     // The feature whose notes drawer is open; one at a time.
     const [notesFeatureId, setNotesFeatureId] = useState<string | null>(null);
 
-    const [featureInput, setFeatureInput] = useState<string>("");
-    const [showFeatureInput, setShowFeatureInput] = useState<boolean>(false);
+    const [showFeatureInput, setShowFeatureInput] = useState(false);
 
     const { featuresByProjectId, addFeature, renameFeature, deleteFeature } = useProjects();
     const { tasks, addTask, updateTask, refreshTasks } = useTasks();
@@ -192,19 +192,6 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
         if (draggedTask.status !== dropTarget.status || draggedTask.feature_id !== dropTarget.feature_id) {
             updateTask(draggedTask.id, dropTarget).catch((err) => reportError("Couldn't move task", err));
         }
-    };
-
-    const handleAddFeature = () => {
-        const name = featureInput.trim();
-        if (!name) return;
-        addFeature(project.id, name).catch((err) => reportError("Couldn't add feature", err));
-        setFeatureInput("");
-        setShowFeatureInput(false);
-    };
-
-    const handleCancelFeature = () => {
-        setFeatureInput("");
-        setShowFeatureInput(false);
     };
 
     return (
@@ -400,39 +387,16 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                     })}
                 </div>
                 {showFeatureInput ? (
-                    <form
+                    <FeatureNameForm
+                        submitLabel="Add"
+                        placeholder="Feature name"
                         className="kb-feature-form"
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            handleAddFeature();
+                        onSubmit={(name) => {
+                            addFeature(project.id, name).catch((err) => reportError("Couldn't add feature", err));
+                            setShowFeatureInput(false);
                         }}
-                    >
-                        <input
-                            type="text"
-                            className="kb-feature-input"
-                            placeholder="Feature name"
-                            value={featureInput}
-                            onChange={(e) => setFeatureInput(e.target.value)}
-                            onKeyDown={(e) => {
-                                if (e.key === "Escape") handleCancelFeature();
-                            }}
-                            autoFocus
-                        />
-                        <button
-                            type="submit"
-                            className="kb-feature-btn kb-feature-btn-primary"
-                            disabled={!featureInput.trim()}
-                        >
-                            Add
-                        </button>
-                        <button
-                            type="button"
-                            className="kb-feature-btn kb-feature-btn-secondary"
-                            onClick={handleCancelFeature}
-                        >
-                            Cancel
-                        </button>
-                    </form>
+                        onCancel={() => setShowFeatureInput(false)}
+                    />
                 ) : (
                     <button type="button" className="kb-add-feature-btn" onClick={() => setShowFeatureInput(true)}>
                         + Add feature
