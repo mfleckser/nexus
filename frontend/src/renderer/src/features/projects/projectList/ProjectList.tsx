@@ -4,6 +4,7 @@ import { useProjects } from "@renderer/features/projects/useProjects";
 import ProjectCard from "@renderer/features/projects/projectList/ProjectCard";
 import ProjectModal from "@renderer/components/ProjectModal";
 import "@renderer/components/button.css";
+import "@renderer/components/select.css";
 import "./projectList.css";
 import useReportError from "@renderer/hooks/useReportError";
 import {
@@ -68,9 +69,9 @@ function ProjectList(): React.JSX.Element {
                                 onChange={(e) => setSearch(e.target.value)}
                             />
                         </label>
-                        <div className="projects-select-wrap">
+                        <div className="select-wrap">
                             <select
-                                className="projects-select"
+                                className="select projects-select"
                                 aria-label="Filter by type"
                                 value={view.type}
                                 onChange={(e) => setView((v) => ({ ...v, type: e.target.value }))}
@@ -83,9 +84,9 @@ function ProjectList(): React.JSX.Element {
                                 ))}
                             </select>
                         </div>
-                        <div className="projects-select-wrap">
+                        <div className="select-wrap">
                             <select
-                                className="projects-select"
+                                className="select projects-select"
                                 aria-label="Filter by status"
                                 value={view.status}
                                 onChange={(e) =>
@@ -99,9 +100,9 @@ function ProjectList(): React.JSX.Element {
                                 ))}
                             </select>
                         </div>
-                        <div className="projects-select-wrap projects-sort">
+                        <div className="select-wrap projects-sort">
                             <select
-                                className="projects-select"
+                                className="select projects-select"
                                 aria-label="Sort projects"
                                 value={view.sort}
                                 onChange={(e) => setView((v) => ({ ...v, sort: e.target.value as ProjectSort }))}

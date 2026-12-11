@@ -1,6 +1,7 @@
 import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import "@renderer/components/button.css";
+import "@renderer/components/select.css";
 import "./newEventPopover.css";
 import { NewEventDraft } from "@renderer/types";
 import { CATEGORIES } from "@renderer/features/calendar/categories";

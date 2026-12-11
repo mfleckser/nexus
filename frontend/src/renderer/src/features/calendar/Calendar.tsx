@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import "@renderer/components/button.css";
+import "@renderer/components/select.css";
 import "./calendar.css";
 import { useEvents } from "@renderer/features/calendar/useEvents";
 import NewEventPopover from "@renderer/features/calendar/NewEventPopover";
@@ -185,9 +186,9 @@ function Calendar(): React.JSX.Element {
                     </div>
                     <span className="month-year-label">{monthLabel}</span>
                 </div>
-                <div className="select-wrapper">
+                <div className="select-wrap">
                     <select
-                        className="view-select"
+                        className="select view-select"
                         aria-label="View"
                         value={viewType}
                         onChange={(e) => setViewType(e.target.value as ViewType)}

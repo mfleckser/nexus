@@ -77,10 +77,10 @@ export default function useRepeatPicker(
             <label className="nep-label" htmlFor={`${id}-repeat`}>
                 Repeat
             </label>
-            <div className="nep-select-wrapper">
+            <div className="select-wrap">
                 <select
                     id={`${id}-repeat`}
-                    className="nep-select"
+                    className="select"
                     value={repeatMode}
                     onChange={(e) => onRepeatModeChange(e.target.value as RepeatMode)}
                 >
@@ -128,9 +128,9 @@ export default function useRepeatPicker(
                                 value={customRepeat.interval}
                                 onChange={(e) => updateCustomRepeat({ interval: e.target.value })}
                             />
-                            <div className="nep-select-wrapper nep-select-grow">
+                            <div className="select-wrap nep-select-grow">
                                 <select
-                                    className="nep-select"
+                                    className="select"
                                     aria-label="Repeat unit"
                                     value={customRepeat.freq}
                                     onChange={(e) => updateCustomRepeat({ freq: e.target.value as RecurrenceFreq })}
