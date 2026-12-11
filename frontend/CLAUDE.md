@@ -21,8 +21,8 @@
   - "Floating panel on app bg": panels use `--bg-surface` with
     `--radius-lg` + `1px solid --border-default` + `--shadow-md`, placed inside
     a padded container with `--bg-app`. Calendar follows this pattern
-    (`Calendar.tsx` → `#calendar-container` padding wrapper, `#week-container`
-    rounded panel).
+    (`Calendar.tsx` → `#calendar-container` padding wrapper, `WeekView.tsx` →
+    `#week-container` rounded panel).
   - Subtle grid lines use `--border-subtle`; structural dividers use
     `--border-default`; emphasized edges use `--border-strong`.
   - Hover states swap to `--bg-hover`; active/selected to `--bg-active` or

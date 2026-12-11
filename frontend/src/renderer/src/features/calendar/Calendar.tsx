@@ -1,90 +1,22 @@
-import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import "./calendar.css";
 import { useEvents } from "@renderer/features/calendar/useEvents";
-import EventChip, { EventDraftPreview } from "@renderer/features/calendar/EventChip";
-import AllDayChip, { AllDayDraftPreview } from "@renderer/features/calendar/AllDayChip";
 import NewEventPopover from "@renderer/features/calendar/NewEventPopover";
-import TaskPin from "@renderer/features/calendar/TaskPin";
 import MonthView from "@renderer/features/calendar/MonthView";
+import WeekView from "@renderer/features/calendar/WeekView";
 import { useTasks } from "@renderer/features/tasks/useTasks";
 import { useProjects } from "@renderer/features/projects/useProjects";
 import useNow from "@renderer/hooks/useNow";
 import useReportError from "@renderer/hooks/useReportError";
 import { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
 import { DateRange, DueTask, NewEventDraft } from "@renderer/types";
-import {
-    addDays,
-    addMinutes,
-    atMinutes,
-    calendarDaysBetween,
-    browserTimeZone,
-    DAY_NAMES,
-    formatMonthSpan,
-    minutesIntoDay,
-    MINUTES_PER_DAY,
-    startOfDay,
-    startOfWeek,
-} from "@renderer/lib/time";
-import { layoutDaysWithMarkers, overlapsRange } from "@renderer/lib/eventLayout";
-import { roundUpToQuarterHour, tasksByEventId, tasksForEvent } from "@renderer/lib/timeBlocks";
-import { allDayTimes, layoutDayBars } from "@renderer/lib/allDay";
-import {
-    ALL_DAY_ROW_PX,
-    DEFAULT_EVENT_MINUTES,
-    EVENT_HEADER_PX,
-    POPOVER_GAP,
-    PX_PER_HOUR,
-    PX_PER_MIN,
-    SLOT_MINUTES,
-    TASK_PIN_HEIGHT,
-} from "@renderer/features/calendar/constants";
-import { clamp, clampedDayColumn, pastDragThreshold } from "@renderer/features/calendar/drag";
-import { isDismissableOpen } from "@renderer/hooks/useDismiss";
-import useWindowDrag from "@renderer/hooks/useWindowDrag";
+import { addDays, addMinutes, calendarDaysBetween, formatMonthSpan, startOfDay, startOfWeek } from "@renderer/lib/time";
+import { roundUpToQuarterHour, tasksByEventId } from "@renderer/lib/timeBlocks";
+import { DEFAULT_EVENT_MINUTES, POPOVER_GAP } from "@renderer/features/calendar/constants";
 
 const BUFFER_DAYS = 7;
-// Space (px) below the all-day row's bars: room to click and create.
-const ALL_DAY_PAD_PX = 6;
-const SLOTS_PER_DAY = MINUTES_PER_DAY / SLOT_MINUTES;
 
 type ViewType = "DAY" | "WEEK" | "MONTH";
-
-// The time grid opens at 8 AM, nudged up so the "8 AM" label isn't clipped.
-const INITIAL_SCROLL_HOUR = 8;
-const INITIAL_SCROLL_MARGIN = 8;
-
-// Stable ref callback, so it runs only when the grid mounts (first render, or
-// switching back from month view), not on every render.
-function scrollToInitialHour(el: HTMLDivElement | null): void {
-    if (el) el.scrollTop = INITIAL_SCROLL_HOUR * PX_PER_HOUR - INITIAL_SCROLL_MARGIN;
-}
-
-// In-progress drag-to-create, in grid slots of SLOT_MINUTES.
-type CreateDrag = {
-    dayIndex: number;
-    anchorSlot: number;
-    pointerSlot: number;
-    // Pointer travel past DRAG_THRESHOLD; a plain click creates a default-length event.
-    moved: boolean;
-    press: { x: number; y: number };
-};
-
-// The slot range a drag covers, inclusive of both ends, in either direction.
-function dragMinutes(drag: CreateDrag): { startMin: number; duration: number } {
-    if (!drag.moved) return { startMin: drag.anchorSlot * SLOT_MINUTES, duration: DEFAULT_EVENT_MINUTES };
-    const first = Math.min(drag.anchorSlot, drag.pointerSlot);
-    const last = Math.max(drag.anchorSlot, drag.pointerSlot);
-    return { startMin: first * SLOT_MINUTES, duration: (last - first + 1) * SLOT_MINUTES };
-}
-
-// In-progress drag-to-create across the all-day row, in day columns.
-type AllDayDrag = { anchorDay: number; pointerDay: number };
-
-// The day columns an all-day drag covers, in either direction.
-const dragDays = (drag: AllDayDrag): { first: number; last: number } => ({
-    first: Math.min(drag.anchorDay, drag.pointerDay),
-    last: Math.max(drag.anchorDay, drag.pointerDay),
-});
 
 // Keys belong to whatever has focus, or to an open dialog/popover.
 function shortcutsBlocked(e: KeyboardEvent): boolean {
@@ -93,12 +25,6 @@ function shortcutsBlocked(e: KeyboardEvent): boolean {
     if (active && (active.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName))) return true;
     return document.querySelector('[role="dialog"]') !== null;
 }
-
-const formatHour = (hour: number) => {
-    if (hour === 0) return "";
-    const h = hour % 12 || 12;
-    return `${h} ${hour >= 12 ? "PM" : "AM"}`;
-};
 
 function Calendar(): React.JSX.Element {
     const now = useNow();
@@ -117,10 +43,6 @@ function Calendar(): React.JSX.Element {
     );
     // Live values of the new-event popover, previewed on the grid.
     const [eventDraft, setEventDraft] = useState<NewEventDraft | null>(null);
-    const [createDrag, setCreateDrag] = useState<CreateDrag | null>(null);
-    const [allDayDrag, setAllDayDrag] = useState<AllDayDrag | null>(null);
-    const overlayRef = useRef<HTMLDivElement>(null);
-    const allDayRef = useRef<HTMLDivElement>(null);
 
     const year = focusedDay.getFullYear();
     const month = focusedDay.getMonth();
@@ -144,10 +66,6 @@ function Calendar(): React.JSX.Element {
         return { start, end: addDays(start, viewType === "DAY" ? 1 : 7) };
     }, [viewType, focusedDay, monthGrid]);
     const rangeStart = visible.start;
-    const gridDays = useMemo(
-        () => Array.from({ length: dayCount }, (_, i) => addDays(rangeStart, i)),
-        [rangeStart, dayCount],
-    );
 
     // What we ask the server for: visible ± one buffer period, so the next
     // nav step usually renders from memory while the refetch confirms it.
@@ -181,38 +99,11 @@ function Calendar(): React.JSX.Element {
             .toSorted((a, b) => a.due_at.getTime() - b.due_at.getTime() || a.title.localeCompare(b.title));
     }, [tasks, projects, visible]);
 
-    // Per-day slices of every visible timed event, and a pin per due task,
-    // laid out in columns: pins at their due time, beside each other and
-    // beside any event title they'd cover. Month view lays out its own.
-    const { segments, markers: taskPins } = useMemo(
-        () =>
-            layoutDaysWithMarkers(
-                viewType === "MONTH"
-                    ? []
-                    : events.filter((e) => !e.all_day && overlapsRange(e, visible.start, visible.end)),
-                viewType === "MONTH" ? [] : dueTasks.map((task) => ({ item: task, at: task.due_at })),
-                visible.start,
-                dayCount,
-                { markerMinutes: TASK_PIN_HEIGHT / PX_PER_MIN, headerMinutes: EVENT_HEADER_PX / PX_PER_MIN },
-            ),
-        [events, dueTasks, visible, viewType, dayCount],
-    );
-
-    // All-day events as bars across the all-day row.
-    const allDayLayout = useMemo(
-        () => layoutDayBars(viewType === "MONTH" ? [] : events.filter((e) => e.all_day), visible.start, dayCount),
-        [events, visible, viewType, dayCount],
-    );
-
-    const goPrev = () => {
+    const step = (dir: 1 | -1) => {
         setFocusedDay((prev) =>
-            viewType === "MONTH" ? new Date(prev.getFullYear(), prev.getMonth() - 1, 1) : addDays(prev, -dayCount),
-        );
-    };
-
-    const goNext = () => {
-        setFocusedDay((prev) =>
-            viewType === "MONTH" ? new Date(prev.getFullYear(), prev.getMonth() + 1, 1) : addDays(prev, dayCount),
+            viewType === "MONTH"
+                ? new Date(prev.getFullYear(), prev.getMonth() + dir, 1)
+                : addDays(prev, dir * dayCount),
         );
     };
 
@@ -229,8 +120,8 @@ function Calendar(): React.JSX.Element {
 
     const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
         if (shortcutsBlocked(e)) return;
-        if (e.key === "ArrowLeft") goPrev();
-        else if (e.key === "ArrowRight") goNext();
+        if (e.key === "ArrowLeft") step(-1);
+        else if (e.key === "ArrowRight") step(1);
         else if (e.key === "d") setViewType("DAY");
         else if (e.key === "w") setViewType("WEEK");
         else if (e.key === "m") setViewType("MONTH");
@@ -242,109 +133,17 @@ function Calendar(): React.JSX.Element {
         return () => window.removeEventListener("keydown", onKeyDown);
     }, []);
 
-    const openNewEventAt = (start: Date, anchor: PopoverAnchor, end?: Date, allDay = false) => {
-        setPopover({ anchor, start, end: end ?? addMinutes(start, DEFAULT_EVENT_MINUTES), allDay });
+    const openNewEvent = (start: Date, end: Date, allDay: boolean, anchor: PopoverAnchor) => {
+        setPopover({ anchor, start, end, allDay });
     };
-
-    // Grid slot under the pointer's y, clamped to the day.
-    const slotAt = (clientY: number): number => {
-        const rect = overlayRef.current?.getBoundingClientRect();
-        if (!rect) return 0;
-        return clamp(Math.floor((clientY - rect.top) / PX_PER_MIN / SLOT_MINUTES), 0, SLOTS_PER_DAY - 1);
-    };
-
-    const handleSlotMouseDown = (day: number) => (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
-        e.preventDefault(); // no text selection while dragging
-        // This press is closing an open popover; the next one creates.
-        if (isDismissableOpen()) return;
-        const slot = slotAt(e.clientY);
-        setCreateDrag({
-            dayIndex: day,
-            anchorSlot: slot,
-            pointerSlot: slot,
-            moved: false,
-            press: { x: e.clientX, y: e.clientY },
-        });
-    };
-
-    function onCreateDragMove(e: MouseEvent): void {
-        setCreateDrag(
-            (prev) =>
-                prev && {
-                    ...prev,
-                    pointerSlot: slotAt(e.clientY),
-                    moved: prev.moved || pastDragThreshold(prev.press, e),
-                },
-        );
-    }
-
-    function onCreateDragEnd(): void {
-        const drag = createDrag;
-        setCreateDrag(null);
-        const rect = overlayRef.current?.getBoundingClientRect();
-        if (!drag || !rect) return;
-        const { startMin, duration } = dragMinutes(drag);
-        const colWidth = rect.width / dayCount;
-        const start = atMinutes(addDays(rangeStart, drag.dayIndex), startMin);
-        openNewEventAt(
-            start,
-            {
-                x: rect.left + (drag.dayIndex + 1) * colWidth + POPOVER_GAP,
-                y: rect.top + startMin * PX_PER_MIN,
-                flipX: rect.left + drag.dayIndex * colWidth - POPOVER_GAP,
-            },
-            addMinutes(start, duration),
-        );
-    }
-
-    useWindowDrag(createDrag !== null, onCreateDragMove, onCreateDragEnd);
-
-    // Day column of the all-day row under clientX, clamped to the row.
-    const allDayColumnAt = (clientX: number): number => {
-        const rect = allDayRef.current?.getBoundingClientRect();
-        return rect ? clampedDayColumn(clientX, rect, dayCount) : 0;
-    };
-
-    const handleAllDayMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
-        e.preventDefault();
-        if (isDismissableOpen()) return;
-        const day = allDayColumnAt(e.clientX);
-        setAllDayDrag({ anchorDay: day, pointerDay: day });
-    };
-
-    function onAllDayDragMove(e: MouseEvent): void {
-        setAllDayDrag((prev) => prev && { ...prev, pointerDay: allDayColumnAt(e.clientX) });
-    }
-
-    // A click makes a one-day event; a drag spans the days it crossed.
-    function onAllDayDragEnd(): void {
-        const drag = allDayDrag;
-        setAllDayDrag(null);
-        const rect = allDayRef.current?.getBoundingClientRect();
-        if (!drag || !rect) return;
-        const { first, last } = dragDays(drag);
-        const colWidth = rect.width / dayCount;
-        const { start_at, end_at } = allDayTimes(addDays(rangeStart, first), addDays(rangeStart, last));
-        openNewEventAt(
-            start_at,
-            {
-                x: rect.left + (last + 1) * colWidth + POPOVER_GAP,
-                y: rect.top,
-                flipX: rect.left + first * colWidth - POPOVER_GAP,
-            },
-            end_at,
-            true,
-        );
-    }
-
-    useWindowDrag(allDayDrag !== null, onAllDayDragMove, onAllDayDragEnd);
 
     const handleNewEventButton = (e: React.MouseEvent<HTMLButtonElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();
         const start = roundUpToQuarterHour(new Date());
-        openNewEventAt(start, { x: rect.left, y: rect.bottom + POPOVER_GAP });
+        openNewEvent(start, addMinutes(start, DEFAULT_EVENT_MINUTES), false, {
+            x: rect.left,
+            y: rect.bottom + POPOVER_GAP,
+        });
     };
 
     const closePopover = () => {
@@ -357,50 +156,13 @@ function Calendar(): React.JSX.Element {
         closePopover();
     };
 
-    const isToday = (d: Date) =>
-        d.getDate() === now.getDate() && d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
-
-    // While dragging, the preview follows the drag; afterwards, the popover's form.
-    let previewDraft = eventDraft;
-    if (createDrag) {
-        const { startMin, duration } = dragMinutes(createDrag);
-        const start = atMinutes(addDays(rangeStart, createDrag.dayIndex), startMin);
-        previewDraft = {
-            title: "",
-            description: "",
-            start_at: start,
-            end_at: addMinutes(start, duration),
-            all_day: false,
-            category: "",
-        };
-    } else if (allDayDrag) {
-        const { first, last } = dragDays(allDayDrag);
-        previewDraft = {
-            title: "",
-            description: "",
-            ...allDayTimes(addDays(rangeStart, first), addDays(rangeStart, last)),
-            all_day: true,
-            category: "",
-        };
-    }
-
-    // An all-day draft's bar (its midnights are local), drawn below the events.
-    const allDayDraftBar = previewDraft?.all_day
-        ? layoutDayBars([{ ...previewDraft, timezone: browserTimeZone() }], rangeStart, dayCount).bars[0]
-        : undefined;
-    const allDayRows = Math.max(1, allDayLayout.rows + (allDayDraftBar ? 1 : 0));
+    const isToday = (d: Date) => calendarDaysBetween(d, now) === 0;
 
     // Month view names its month even though the grid shows edge days of others.
     const monthLabel =
         viewType === "MONTH"
             ? formatMonthSpan(focusedDay, focusedDay)
             : formatMonthSpan(rangeStart, addDays(rangeStart, dayCount - 1));
-
-    const nowDayIndex = calendarDaysBetween(rangeStart, now);
-    const nowLineStyle: React.CSSProperties = {
-        left: `${(nowDayIndex * 100) / dayCount}%`,
-        top: minutesIntoDay(now) * PX_PER_MIN,
-    };
 
     return (
         <div id="calendar-container">
@@ -413,10 +175,10 @@ function Calendar(): React.JSX.Element {
                         Today
                     </button>
                     <div className="nav-group">
-                        <button className="nav-button" aria-label="Previous" onClick={goPrev}>
+                        <button className="nav-button" aria-label="Previous" onClick={() => step(-1)}>
                             ‹
                         </button>
-                        <button className="nav-button" aria-label="Next" onClick={goNext}>
+                        <button className="nav-button" aria-label="Next" onClick={() => step(1)}>
                             ›
                         </button>
                     </div>
@@ -446,87 +208,16 @@ function Calendar(): React.JSX.Element {
                     onOpenDay={openDay}
                 />
             ) : (
-                <div id="week-container" style={{ ["--day-count" as string]: dayCount }}>
-                    <div className="gutter-spacer" />
-                    <div className="header-container">
-                        {gridDays.map((d) => (
-                            <div key={d.getTime()} className={`day-header${isToday(d) ? " today-header" : ""}`}>
-                                <span className="day-name">{DAY_NAMES[d.getDay()]}</span>
-                                <span className="date-num">{d.getDate()}</span>
-                            </div>
-                        ))}
-                    </div>
-                    <div className="gutter-spacer all-day-gutter" />
-                    <div
-                        className="all-day-container"
-                        ref={allDayRef}
-                        style={{
-                            height: allDayRows * ALL_DAY_ROW_PX + ALL_DAY_PAD_PX,
-                            ["--all-day-row" as string]: `${ALL_DAY_ROW_PX}px`,
-                        }}
-                        onMouseDown={handleAllDayMouseDown}
-                    >
-                        {gridDays.map((d) => (
-                            <div key={d.getTime()} className="all-day-cell" />
-                        ))}
-                        <div className="all-day-bars">
-                            {allDayLayout.bars.map((bar) => (
-                                <AllDayChip
-                                    key={bar.item.id}
-                                    bar={bar}
-                                    rangeStart={rangeStart}
-                                    dayCount={dayCount}
-                                    linkedTasks={tasksForEvent(linkedTasks, bar.item)}
-                                />
-                            ))}
-                            {previewDraft && allDayDraftBar && (
-                                <AllDayDraftPreview
-                                    title={previewDraft.title}
-                                    category={previewDraft.category}
-                                    startIndex={allDayDraftBar.startIndex}
-                                    span={allDayDraftBar.span}
-                                    row={allDayLayout.rows}
-                                    dayCount={dayCount}
-                                />
-                            )}
-                        </div>
-                    </div>
-                    <div className="day-events-scroll" ref={scrollToInitialHour}>
-                        <div className="day-events">
-                            {[...Array(24).keys()].map((hour) => (
-                                <Fragment key={hour}>
-                                    <div className="hour-label">{formatHour(hour)}</div>
-                                    {[...Array(dayCount).keys()].map((day) => (
-                                        <div key={day} className="hour-block" onMouseDown={handleSlotMouseDown(day)} />
-                                    ))}
-                                </Fragment>
-                            ))}
-                            <div className="events-overlay" ref={overlayRef}>
-                                {segments.map((segment) => (
-                                    <EventChip
-                                        key={`${segment.item.id}:${segment.dayIndex}`}
-                                        segment={segment}
-                                        dayCount={dayCount}
-                                        linkedTasks={tasksForEvent(linkedTasks, segment.item)}
-                                    />
-                                ))}
-                                {taskPins.map((pin) => (
-                                    <TaskPin key={pin.item.id} pin={pin} dayCount={dayCount} />
-                                ))}
-                                {previewDraft && !previewDraft.all_day && (
-                                    <EventDraftPreview
-                                        draft={previewDraft}
-                                        rangeStart={rangeStart}
-                                        dayCount={dayCount}
-                                    />
-                                )}
-                                {nowDayIndex >= 0 && nowDayIndex < dayCount && (
-                                    <div className="cursor-now" style={nowLineStyle}></div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <WeekView
+                    rangeStart={rangeStart}
+                    dayCount={dayCount}
+                    events={events}
+                    dueTasks={dueTasks}
+                    linkedTasks={linkedTasks}
+                    now={now}
+                    eventDraft={eventDraft}
+                    onCreate={openNewEvent}
+                />
             )}
             {popover && (
                 <NewEventPopover

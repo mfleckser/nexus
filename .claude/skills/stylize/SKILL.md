@@ -27,7 +27,7 @@ If a visual goal seems to require a functional change, stop and ask the user ins
    - `frontend/src/renderer/src/theme.css` — the full token list (surfaces, borders, text, accent, pillar hues, status, shadows, radii, type).
    - The Visual Design section of `frontend/CLAUDE.md` — token groups, layout patterns, the per-feature-CSS rule.
    - For deeper design intent/motivation, `~/Documents/Personal/LifeCoach/pursuits/nexus.md`.
-2. **Read a sibling component for reference.** Open `Calendar.tsx` + `calendar.css` (the canonical "floating panel on app bg" pattern) and, if styling within a feature, its existing siblings. Match their structure, spacing rhythm, and class-naming style.
+2. **Read a sibling component for reference.** Open `Calendar.tsx` / `WeekView.tsx` + `calendar.css` (the canonical "floating panel on app bg" pattern) and, if styling within a feature, its existing siblings. Match their structure, spacing rhythm, and class-naming style.
 3. **Identify the component's pillar hue** if feature-specific (calendar/task/habit/goal/project/coach) and tint with that token.
 4. **Style it.** Apply the rules below.
 5. **Report** which files you changed and the key visual decisions.
