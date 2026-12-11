@@ -22,7 +22,7 @@ UNTIL_FORMAT = "%Y%m%dT%H%M%SZ"
 FREQS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
 ALLOWED_KEYS = ("FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST")
 MAX_COUNT = 1000
-HORIZON = timedelta(days=round(365.25 * 50))  # UNTIL / first-occurrence search limit
+HORIZON = timedelta(days=round(365.25 * 50))  # UNTIL and the first occurrence must fall within it
 MAX_SCAN = 20000  # > daily for 50 years
 DST_SLACK = timedelta(hours=3)  # > any real-world UTC offset change
 WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
@@ -116,6 +116,7 @@ def normalize_rrule(body: str, start: datetime, tz_name: str) -> str:
 
     try:
         rule = build_rule(format_rule(parts), start, tz_name)
+        first = _first(rule, start)  # dateutil can also fail while iterating (e.g. BYDAY=60MO)
     except ValidationError:
         raise
     except Exception as e:  # dateutil raises assorted types on bad input
@@ -125,25 +126,24 @@ def normalize_rrule(body: str, start: datetime, tz_name: str) -> str:
         if rule._until > start + HORIZON:
             raise ValidationError("rrule UNTIL must be within 50 years of the start")
         parts["UNTIL"] = format_until(rule._until)
-
-    body = format_rule(parts)
-    if first_occurrence(body, start, tz_name) is None:
+    if first is None:
         raise ValidationError("rrule produces no occurrences")
-    return body
+    return format_rule(parts)
 
 
 def _check_month_days(parts: dict):
-    """Reject BYMONTH x BYMONTHDAY combos that name no real date (e.g. Feb 30);
-    dateutil would otherwise scan to year 9999 looking for one."""
-    if "BYMONTH" not in parts or "BYMONTHDAY" not in parts:
-        return
+    """Range-check BYMONTH (1..12) and BYMONTHDAY (+-1..31; dateutil ignores a
+    0) and reject combos that name no real date (e.g. Feb 30), which dateutil
+    would scan to year 9999 looking for."""
     try:
-        months = [int(m) for m in parts["BYMONTH"].split(",")]
-        days = [int(d) for d in parts["BYMONTHDAY"].split(",")]
+        months = [int(m) for m in parts["BYMONTH"].split(",")] if "BYMONTH" in parts else range(1, 13)
+        days = [int(d) for d in parts["BYMONTHDAY"].split(",")] if "BYMONTHDAY" in parts else [1]
     except ValueError:
         raise ValidationError("rrule BYMONTH / BYMONTHDAY must be integers") from None
+    if not all(1 <= m <= 12 for m in months) or not all(1 <= abs(d) <= 31 for d in days):
+        raise ValidationError("rrule BYMONTH must be 1..12 and BYMONTHDAY +-1..31")
     longest = {m: calendar.monthrange(2024, m)[1] for m in range(1, 13)}  # leap year
-    if not any(0 < abs(d) <= longest.get(m, 0) for m in months for d in days):
+    if not any(abs(d) <= longest[m] for m in months for d in days):
         raise ValidationError("rrule BYMONTH / BYMONTHDAY name no real date")
 
 
@@ -153,9 +153,12 @@ def _check_month_days(parts: dict):
 def first_occurrence(body: str, start: datetime, tz_name: str):
     """First occurrence at or after `start` (DTSTART only counts if the rule
     matches it), or None if the rule has none within HORIZON."""
-    for occ in build_rule(body, start, tz_name):
-        return to_utc(occ) if occ <= start + HORIZON else None
-    return None
+    return _first(build_rule(body, start, tz_name), start)
+
+
+def _first(rule, start: datetime):
+    occ = next(iter(rule), None)
+    return to_utc(occ) if occ and occ <= start + HORIZON else None
 
 
 def has_visible_occurrence(body: str, start: datetime, tz_name: str, excluded, after: datetime = None) -> bool:

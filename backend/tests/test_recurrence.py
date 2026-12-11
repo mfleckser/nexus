@@ -55,6 +55,10 @@ class ParseAndNormalizeTest(unittest.TestCase):
             "FREQ=DAILY;UNTIL=20770101T000000Z",
             "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30",
             "FREQ=MONTHLY;BYMONTH=4,6;BYMONTHDAY=31",
+            "FREQ=MONTHLY;BYMONTHDAY=0",  # dateutil would ignore it: every day
+            "FREQ=MONTHLY;BYMONTHDAY=32",
+            "FREQ=YEARLY;BYMONTH=13",
+            "FREQ=YEARLY;BYDAY=60MO",  # dateutil fails while iterating
             "FREQ=DAILY;BYSETPOS=1",
             "FREQ=DAILY;BYHOUR=1",
             "FREQ=DAILY;DTSTART=20261001T000000Z",

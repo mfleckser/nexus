@@ -457,6 +457,7 @@ class EventServiceTest(AppTestCase):
             {**ok, "all_day": "yes"},
             {**ok, "rrule": 7},
             {**ok, "rrule": "FREQ=DAILY", "timezone": "Mars/Olympus"},
+            {**ok, "rrule": "FREQ=YEARLY;BYDAY=60MO"},
         ]
         for body in bad:
             with self.subTest(body=body):
