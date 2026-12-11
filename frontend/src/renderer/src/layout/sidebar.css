@@ -8,7 +8,6 @@
     background: var(--bg-surface);
     border-right: 1px solid var(--border-default);
     overflow: hidden;
-    /* transition: width 0.16s ease; */
 }
 
 .sidebar.collapsed {
@@ -100,7 +99,6 @@
     text-decoration: none;
     font-size: 13px;
     font-weight: 500;
-    font-family: var(--font-sans);
     white-space: nowrap;
     transition:
         background-color 0.1s,

@@ -69,19 +69,3 @@
 .rsp-radio:focus-visible {
     border-color: var(--border-focus);
 }
-
-.rsp-btn-ok {
-    background: var(--accent);
-    border: 1px solid var(--accent);
-    color: var(--text-on-accent);
-}
-
-.rsp-btn-ok:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.rsp-btn-ok:active {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
-}

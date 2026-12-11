@@ -2,7 +2,7 @@ import { createContext, useContext } from "react";
 
 // Shows `what` ("Couldn't save task") plus the error's message as an
 // unobtrusive notice, and logs the error.
-export type ReportError = (what: string, err: unknown) => void;
+type ReportError = (what: string, err: unknown) => void;
 
 export const ReportErrorContext = createContext<ReportError | null>(null);
 

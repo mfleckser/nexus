@@ -17,7 +17,6 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
-    font-family: var(--font-sans);
     color: var(--text-primary);
     overflow: hidden;
 }
@@ -59,4 +58,18 @@
 
 .modal-body {
     padding: 18px;
+}
+
+.modal-subtext {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-secondary);
+}
+
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 20px;
 }

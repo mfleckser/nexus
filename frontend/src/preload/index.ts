@@ -1,12 +1,11 @@
 import { contextBridge, ipcRenderer } from "electron";
-import type { ApiResult } from "../shared/ipc";
+import type { ApiMethod, ApiResult } from "../shared/ipc";
 
 // Runs sandboxed: only `electron`'s renderer modules are available here.
 const api = {
-    apiGet: (path: string): Promise<ApiResult> => ipcRenderer.invoke("apiGet", path),
-    apiPost: (path: string, body: unknown): Promise<ApiResult> => ipcRenderer.invoke("apiPost", path, body),
-    apiPut: (path: string, body: unknown): Promise<ApiResult> => ipcRenderer.invoke("apiPut", path, body),
-    apiDelete: (path: string): Promise<ApiResult> => ipcRenderer.invoke("apiDelete", path),
+    // Every backend call; main checks the method and path.
+    request: (method: ApiMethod, path: string, body?: unknown): Promise<ApiResult> =>
+        ipcRenderer.invoke("api", method, path, body),
     // Returns an unsubscribe that removes only this callback's listener.
     onWindowFocus: (callback: () => void): (() => void) => {
         const listener = (): void => callback();

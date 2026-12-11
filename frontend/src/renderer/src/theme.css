@@ -42,7 +42,7 @@
     --accent-border:   rgba(139, 154, 255, 0.40);
 
     /* ===== Life-pillar feature hues ===== */
-    --pillar-calendar: #8b9aff; /* indigo — events, time */
+    --pillar-calendar: var(--accent); /* indigo — events, time */
     --pillar-task:     #6dd4a3; /* mint   — completion */
     --pillar-habit:    #f5b478; /* amber  — daily warmth */
     --pillar-goal:     #d49ce8; /* orchid — aspiration */
@@ -54,10 +54,10 @@
     --now-indicator:       var(--status-danger); /* current-time line in the week grid */
 
     /* ===== Status ===== */
-    --status-success: #6dd4a3;
+    --status-success: var(--pillar-task);
     --status-warning: #f5c772;
     --status-danger:  #ed7a7a;
-    --status-info:    #8b9aff;
+    --status-info:    var(--accent);
 
     /* ===== Shadows ===== */
     --shadow-sm: 0 1px 2px  rgba(0, 0, 0, 0.40);
@@ -92,9 +92,16 @@ body {
     color: var(--text-primary);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
-    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     user-select: none;
+}
+
+/* Chromium doesn't inherit fonts into form controls. */
+button,
+input,
+select,
+textarea {
+    font-family: inherit;
 }
 
 /* Keyboard focus ring (mouse focus stays unstyled). Form fields are left

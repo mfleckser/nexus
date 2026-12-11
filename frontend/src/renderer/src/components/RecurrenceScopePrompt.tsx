@@ -1,5 +1,6 @@
-import { useEffect, useId, useRef, useState } from "react";
-import "./confirmDelete.css";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import "./button.css";
+import "./modal.css";
 import "./recurrenceScopePrompt.css";
 import Modal from "./Modal";
 import { RecurrenceScope } from "@renderer/types";
@@ -43,40 +44,41 @@ export default function RecurrenceScopePrompt({
     // Capture phase + stopPropagation: while open, keys belong to this dialog —
     // not the calendar's shortcuts, the popover behind it, or Modal's own
     // Escape handler (which would cancel a second time).
-    useEffect(() => {
-        function onKeyDown(e: KeyboardEvent): void {
-            e.stopPropagation();
-            const dialog = optionsRef.current?.closest<HTMLElement>('[role="dialog"]');
-            if (e.key === "Tab" && dialog) {
-                // Trap focus: cycle through the dialog's buttons and the checked radio.
-                e.preventDefault();
-                const stops = Array.from(dialog.querySelectorAll<HTMLElement>("button, input:checked"));
-                if (!stops.length) return;
-                const idx = stops.indexOf(document.activeElement as HTMLElement);
-                const next =
-                    idx === -1
-                        ? e.shiftKey
-                            ? stops.length - 1
-                            : 0
-                        : (idx + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
-                stops[next].focus();
-            } else if (e.key === "Escape") {
-                e.preventDefault();
-                onCancel();
-            } else if (e.key === "Enter") {
-                // A held Enter from the popover's submit must not also confirm.
-                if (e.repeat) return;
-                const active = document.activeElement;
-                // Let a focused Cancel / close button activate itself.
-                if (active instanceof HTMLButtonElement && active !== confirmRef.current && dialog?.contains(active))
-                    return;
-                e.preventDefault();
-                onConfirm(scope);
-            }
+    const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+        e.stopPropagation();
+        const dialog = optionsRef.current?.closest<HTMLElement>('[role="dialog"]');
+        if (e.key === "Tab" && dialog) {
+            // Trap focus: cycle through the dialog's buttons and the checked radio.
+            e.preventDefault();
+            const stops = Array.from(dialog.querySelectorAll<HTMLElement>("button, input:checked"));
+            if (!stops.length) return;
+            const idx = stops.indexOf(document.activeElement as HTMLElement);
+            const next =
+                idx === -1
+                    ? e.shiftKey
+                        ? stops.length - 1
+                        : 0
+                    : (idx + (e.shiftKey ? -1 : 1) + stops.length) % stops.length;
+            stops[next].focus();
+        } else if (e.key === "Escape") {
+            e.preventDefault();
+            onCancel();
+        } else if (e.key === "Enter") {
+            // A held Enter from the popover's submit must not also confirm.
+            if (e.repeat) return;
+            const active = document.activeElement;
+            // Let a focused Cancel / close button activate itself.
+            if (active instanceof HTMLButtonElement && active !== confirmRef.current && dialog?.contains(active))
+                return;
+            e.preventDefault();
+            onConfirm(scope);
         }
+    });
+
+    useEffect(() => {
         window.addEventListener("keydown", onKeyDown, true);
         return () => window.removeEventListener("keydown", onKeyDown, true);
-    }, [scope, onCancel, onConfirm]);
+    }, []);
 
     const isDelete = action === "delete";
 
@@ -97,14 +99,14 @@ export default function RecurrenceScopePrompt({
                     </label>
                 ))}
             </div>
-            <div className="cd-btns">
-                <button type="button" className="cd-btn cd-btn-cancel" onClick={onCancel}>
+            <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={onCancel}>
                     Cancel
                 </button>
                 <button
                     ref={confirmRef}
                     type="button"
-                    className={`cd-btn ${isDelete ? "cd-btn-delete" : "rsp-btn-ok"}`}
+                    className={`btn ${isDelete ? "btn-danger" : "btn-primary"}`}
                     onClick={() => onConfirm(scope)}
                 >
                     {isDelete ? "Delete" : "OK"}

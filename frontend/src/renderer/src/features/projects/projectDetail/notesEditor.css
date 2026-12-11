@@ -1,0 +1,48 @@
+/* Notes editor body (NotesEditor.tsx): project notes panel and feature notes drawer. */
+
+.notes-editor {
+    flex: 1;
+    min-height: 0;
+    padding: 14px 16px;
+    background: transparent;
+    border: none;
+    resize: none;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-primary);
+}
+
+.notes-editor::placeholder {
+    color: var(--text-muted);
+}
+
+.notes-loading {
+    flex: 1;
+    padding: 14px 16px;
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+.notes-error {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    color: var(--text-secondary);
+}
+
+/* Elevated, to stand out on the panel's surface (the drawer swaps it). */
+.notes-retry {
+    padding: 4px 12px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.notes-retry:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+}

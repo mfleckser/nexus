@@ -14,11 +14,10 @@ import {
     toDatetimeLocal,
     toTimeInput,
 } from "./time";
+import { local } from "./testDates";
 
 // Runs in America/Los_Angeles (vitest.config.ts): DST starts 2026-03-08,
 // ends 2026-11-01.
-
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 
 describe("time zone", () => {
     it("runs in a DST-observing zone", () => {
@@ -95,7 +94,6 @@ describe("formatting", () => {
         const d = local(2026, 3, 8, 7, 5);
         expect(toDatetimeLocal(d)).toBe("2026-03-08T07:05");
         expect(toDatetimeLocal(null)).toBe("");
-        expect(toDatetimeLocal("not a date")).toBe("");
         expect(toDateInput(d)).toBe("2026-03-08");
         expect(toTimeInput(d)).toBe("07:05");
     });

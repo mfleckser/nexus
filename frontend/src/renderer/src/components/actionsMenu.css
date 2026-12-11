@@ -1,0 +1,82 @@
+/* "⋯" actions menu (ActionsMenu.tsx). */
+
+.actions-menu {
+    position: relative;
+    flex-shrink: 0;
+}
+
+/* Default trigger: hidden until the menu opens; rows reveal it on hover
+   (e.g. `.task-card:hover .actions-menu-btn`). */
+.actions-menu-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -2px -4px -2px 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+    opacity: 0;
+    transition:
+        background-color 0.1s,
+        color 0.1s,
+        opacity 0.1s;
+}
+
+.actions-menu-btn:hover,
+.actions-menu-btn.open {
+    background: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.actions-menu-btn.open {
+    opacity: 1;
+}
+
+.actions-menu-list {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 20;
+    min-width: 120px;
+    display: flex;
+    flex-direction: column;
+    padding: 4px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-md);
+}
+
+.actions-menu-item {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    padding: 7px 10px;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition:
+        background-color 0.1s,
+        color 0.1s;
+}
+
+.actions-menu-item:hover {
+    background: var(--bg-hover);
+}
+
+.actions-menu-item.danger {
+    color: var(--status-danger);
+}
+
+.actions-menu-item.danger:hover {
+    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
+}

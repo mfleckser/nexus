@@ -24,6 +24,10 @@
         border-color 0.1s;
 }
 
+.task-pin .task-check-btn {
+    --check-size: 11px;
+}
+
 .task-pin-body {
     height: 100%;
     display: flex;
@@ -41,22 +45,6 @@
     z-index: 3;
     cursor: grabbing;
     box-shadow: var(--shadow-md);
-}
-
-.task-pin-check {
-    width: 11px;
-    height: 11px;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 50%;
-    border: 1.5px solid var(--pillar-task);
-    background: transparent;
-    cursor: pointer;
-    transition: background-color 0.1s;
-}
-
-.task-pin-check:hover {
-    background: color-mix(in srgb, var(--pillar-task) 35%, transparent);
 }
 
 .task-pin-title {
@@ -106,20 +94,12 @@
     border-color: var(--status-warning);
 }
 
-.task-pin.blocked .task-pin-check {
-    border-color: var(--status-warning);
-}
-
 /* Completed: filled check, muted + struck title. Kept visible as a record. */
 .task-pin.done,
 .task-pin.cancelled {
     background: var(--bg-surface);
     border-color: var(--border-default);
     box-shadow: none;
-}
-
-.task-pin.done .task-pin-check {
-    background: var(--pillar-task);
 }
 
 .task-pin.done .task-pin-title,
@@ -133,9 +113,4 @@
 .task-pin.done .task-pin-feature,
 .task-pin.cancelled .task-pin-feature {
     color: var(--text-muted);
-}
-
-.task-pin.cancelled .task-pin-check {
-    border-style: dashed;
-    border-color: var(--text-muted);
 }

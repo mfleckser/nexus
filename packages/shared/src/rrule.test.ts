@@ -48,7 +48,21 @@ describe("parseRrule", () => {
         expect(parseRrule("FREQ=DAILY;COUNT=3;UNTIL=20261231", START)).toBeNull();
         expect(parseRrule("FREQ=DAILY;FREQ=WEEKLY", START)).toBeNull();
         expect(parseRrule("FREQ=MONTHLY;BYMONTHDAY=15", START)).toBeNull();
-        expect(parseRrule("FREQ=WEEKLY;WKST=SU", START)).toBeNull();
+        expect(parseRrule("FREQ=WEEKLY;WKST=XX", START)).toBeNull();
+    });
+
+    it("keeps a week start other than Monday", () => {
+        // As the backend writes it after moving an every-2-weeks series.
+        const rule = "FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SA;WKST=SU";
+        expect(parseRrule(rule, START)).toEqual({
+            freq: "WEEKLY",
+            interval: 2,
+            byday: ["TU", "SA"],
+            end: { type: "never" },
+            wkst: "SU",
+        });
+        expect(buildRrule(parseRrule(rule, START)!)).toBe(rule);
+        expect(parseRrule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU;WKST=MO", START)?.wkst).toBeUndefined();
     });
 
     it("accepts BYMONTHDAY / BYMONTH only when they match the start", () => {
@@ -110,6 +124,8 @@ describe("sameRrule", () => {
         expect(sameRrule(null, null, START)).toBe(true);
         expect(sameRrule("FREQ=DAILY", null, START)).toBe(false);
         expect(sameRrule("FREQ=DAILY", "FREQ=DAILY;INTERVAL=2", START)).toBe(false);
+        expect(sameRrule("FREQ=WEEKLY;INTERVAL=2;WKST=MO", "FREQ=WEEKLY;INTERVAL=2", START)).toBe(true);
+        expect(sameRrule("FREQ=WEEKLY;INTERVAL=2;WKST=SU", "FREQ=WEEKLY;INTERVAL=2", START)).toBe(false);
     });
 
     it("falls back to exact comparison for custom rules", () => {
@@ -142,6 +158,7 @@ describe("describeRrule", () => {
         expect(describeRrule("FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE", START)).toBe("Every 2 weeks on Mon, Wed");
         expect(describeRrule("FREQ=DAILY;COUNT=1", START)).toBe("Daily, once");
         expect(describeRrule("FREQ=DAILY;UNTIL=20261015", START)).toBe("Daily, until Oct 15, 2026");
+        expect(describeRrule("FREQ=WEEKLY;INTERVAL=2;BYDAY=TU,SA;WKST=SU", START)).toBe("Every 2 weeks on Tue, Sat");
         expect(describeRrule("FREQ=SECONDLY", START)).toBe("Custom rule");
     });
 });
@@ -156,6 +173,14 @@ describe("firstOccurrenceDay", () => {
         // Week of Mon Sep 28 is week 0; Tuesday of week 0 has passed, so week 2.
         const rec: Recurrence = { freq: "WEEKLY", interval: 2, byday: ["TU"], end: { type: "never" } };
         expect(firstOccurrenceDay(rec, START)).toEqual(local(2026, 10, 13));
+    });
+
+    it("counts weeks from WKST", () => {
+        // Checked against python-dateutil. Week 0 is Mon Sep 28 - Sun Oct 4
+        // by default, but Sun Sep 27 - Sat Oct 3 from Sunday.
+        const rec: Recurrence = { freq: "WEEKLY", interval: 2, byday: ["TU", "SU"], end: { type: "never" } };
+        expect(firstOccurrenceDay(rec, START)).toEqual(local(2026, 10, 4));
+        expect(firstOccurrenceDay({ ...rec, wkst: "SU" }, START)).toEqual(local(2026, 10, 11));
     });
 
     it("is the start day for other frequencies", () => {

@@ -1,3 +1,6 @@
+import "@renderer/components/button.css";
+import "@renderer/components/taskCheck.css";
+import "@renderer/components/form.css";
 import "./taskView.css";
 import { useTasks } from "@renderer/features/tasks/useTasks";
 import { useProjects } from "@renderer/features/projects/useProjects";
@@ -12,16 +15,17 @@ import { Link } from "react-router-dom";
 import { Task, TaskStatus } from "@renderer/types";
 import useNow from "@renderer/hooks/useNow";
 import TaskForm from "@renderer/components/TaskForm";
-import { formatDueDisplay, toDatetimeLocal } from "@renderer/lib/time";
+import { formatDueDisplay } from "@renderer/lib/time";
 import { timeBlockSummary } from "@renderer/lib/timeBlocks";
 import useReportError from "@renderer/hooks/useReportError";
+import { TaskUpdate } from "@renderer/features/tasks/tasks.api";
 
 type TaskRowProps = {
     task: Task;
     expanded: boolean;
     onToggle: () => void;
     onStatusChange: (status: TaskStatus) => void;
-    onSave: (data: { title: string; description: string | null; due_at: string | null }) => void;
+    onSave: (data: TaskUpdate) => void;
     onDelete: () => void;
 };
 
@@ -29,6 +33,7 @@ function TaskRow({ task, expanded, onToggle, onStatusChange, onSave, onDelete }:
     // Derived, not cached: the calendar can toggle the same task.
     const complete = task.status === "complete";
     const blocked = task.status === "blocked";
+    const cancelled = task.status === "cancelled";
     const featureName = useTaskFeatureName(task);
 
     return (
@@ -47,7 +52,7 @@ function TaskRow({ task, expanded, onToggle, onStatusChange, onSave, onDelete }:
             >
                 <button
                     type="button"
-                    className="task-check"
+                    className={`task-check-btn${complete ? " is-done" : ""}${blocked ? " is-blocked" : ""}${cancelled ? " is-cancelled" : ""}`}
                     aria-label={complete ? "Mark incomplete" : "Mark complete"}
                     aria-pressed={complete}
                     onClick={(e) => {
@@ -114,15 +119,13 @@ function TaskRowContents({
     };
 
     return (
-        <div className="task-row-contents" onClick={(e) => e.stopPropagation()}>
+        <div className="task-row-contents">
             {editing ? (
                 <TaskForm
                     submitLabel="Save"
-                    initialTitle={task.title}
-                    initialDescription={task.description ?? ""}
-                    initialDueAt={toDatetimeLocal(task.due_at)}
-                    onSubmit={(v) => {
-                        onSave({ title: v.title, description: v.description, due_at: v.dueAt });
+                    task={task}
+                    onSubmit={(values) => {
+                        onSave(values);
                         setEditing(false);
                     }}
                     onCancel={() => setEditing(false)}
@@ -131,7 +134,7 @@ function TaskRowContents({
                 <div className="task-row-details">
                     {project && (
                         <div className="task-detail-field">
-                            <span className="task-detail-label">Project</span>
+                            <span className="field-label field-label-sm">Project</span>
                             <p className="task-detail-value">
                                 <Link
                                     className="task-project-link"
@@ -145,20 +148,20 @@ function TaskRowContents({
                         </div>
                     )}
                     <div className="task-detail-field">
-                        <span className="task-detail-label">Description</span>
+                        <span className="field-label field-label-sm">Description</span>
                         <p className={`task-detail-value${task.description ? "" : " muted"}`}>
                             {task.description || "No description"}
                         </p>
                     </div>
                     <div className="task-detail-field">
-                        <span className="task-detail-label">Due</span>
+                        <span className="field-label field-label-sm">Due</span>
                         <p className={`task-detail-value${task.due_at ? "" : " muted"}`}>
                             {formatDueDisplay(task.due_at)}
                         </p>
                     </div>
                     {(timeBlock || canBlockTime) && (
                         <div className="task-detail-field">
-                            <span className="task-detail-label">Time block</span>
+                            <span className="field-label field-label-sm">Time block</span>
                             {timeBlock ? (
                                 <p className="task-detail-value">{timeBlock}</p>
                             ) : (
@@ -176,7 +179,7 @@ function TaskRowContents({
                     <div className="task-row-actions">
                         <button
                             type="button"
-                            className={`task-form-btn task-form-btn-danger${confirmDelete ? " armed" : ""}`}
+                            className={`btn btn-sm ${confirmDelete ? "btn-danger" : "btn-danger-outline"}`}
                             onClick={handleDeleteClick}
                             onBlur={() => setConfirmDelete(false)}
                         >
@@ -185,17 +188,13 @@ function TaskRowContents({
                         {task.status !== "complete" && task.status !== "cancelled" && (
                             <button
                                 type="button"
-                                className="task-form-btn task-form-btn-secondary"
+                                className="btn btn-sm btn-secondary"
                                 onClick={() => onStatusChange(task.status === "blocked" ? "todo" : "blocked")}
                             >
                                 {task.status === "blocked" ? "Unblock" : "Mark blocked"}
                             </button>
                         )}
-                        <button
-                            type="button"
-                            className="task-form-btn task-form-btn-secondary"
-                            onClick={handleStartEdit}
-                        >
+                        <button type="button" className="btn btn-sm btn-secondary" onClick={handleStartEdit}>
                             Edit
                         </button>
                     </div>
@@ -286,10 +285,8 @@ function TaskView(): React.JSX.Element {
                 {showForm && (
                     <TaskForm
                         submitLabel="Add"
-                        onSubmit={(v) => {
-                            addTask(v.title, v.description, v.dueAt).catch((err) =>
-                                reportError("Couldn't add task", err),
-                            );
+                        onSubmit={(values) => {
+                            addTask(values).catch((err) => reportError("Couldn't add task", err));
                             setShowForm(false);
                         }}
                         onCancel={() => setShowForm(false)}

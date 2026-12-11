@@ -17,7 +17,6 @@
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-md);
     overflow: hidden;
-    font-family: var(--font-sans);
     color: var(--text-primary);
 }
 
@@ -92,7 +91,6 @@
     background: transparent;
     border: none;
     cursor: pointer;
-    font-family: var(--font-sans);
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.6px;
@@ -199,14 +197,6 @@
     gap: 2px;
 }
 
-.task-detail-label {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-}
-
 .task-detail-value {
     margin: 0;
     font-size: 13px;
@@ -226,7 +216,6 @@
     padding: 0;
     border: none;
     background: none;
-    font-family: var(--font-sans);
     font-size: 13px;
     line-height: 1.4;
     color: var(--accent);
@@ -245,30 +234,9 @@
     margin-top: 4px;
 }
 
-.task-row-actions .task-form-btn-danger:not(.armed) {
+/* Delete sits apart, on the left. */
+.task-row-actions .btn:first-child {
     margin-right: auto;
-}
-
-.task-row-actions .task-form-btn-danger.armed {
-    margin-right: auto;
-}
-
-.task-check {
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    background: transparent;
-    cursor: pointer;
-    border-radius: 50%;
-    border: 1.5px solid var(--border-strong);
-    flex-shrink: 0;
-    transition:
-        border-color 0.1s,
-        background-color 0.1s;
-}
-
-.task-check:hover {
-    border-color: var(--pillar-task);
 }
 
 .task-label {
@@ -302,11 +270,6 @@
     color: var(--text-muted);
 }
 
-.task-row.done .task-check {
-    background: var(--pillar-task);
-    border-color: var(--pillar-task);
-}
-
 .task-row.done .task-label {
     color: var(--text-muted);
     text-decoration: line-through;
@@ -317,9 +280,6 @@
 }
 
 /* Blocked: needs Mark's attention. */
-.task-row.blocked .task-check {
-    border-color: var(--status-warning);
-}
 
 .task-blocked-badge {
     flex-shrink: 0;

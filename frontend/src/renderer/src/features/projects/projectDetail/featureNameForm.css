@@ -1,0 +1,21 @@
+/* Feature name form (add under the board, rename in a row label). */
+
+.kb-feature-form-actions {
+    display: flex;
+    flex-shrink: 0;
+    gap: 8px;
+}
+
+/* Squared and padded to match the input beside them. */
+.kb-feature-form-actions .btn {
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+}
+
+.kb-feature-input {
+    flex: 1;
+    min-width: 0;
+    padding: 7px 10px;
+    background: var(--bg-elevated);
+    border-radius: var(--radius-sm);
+}

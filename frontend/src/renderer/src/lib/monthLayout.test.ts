@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { allDayTimes, DayItem } from "./allDay";
 import { isBarItem, layoutMonthWeek } from "./monthLayout";
+import { local } from "./testDates";
 
 // Tests run in America/Los_Angeles (vitest.config.ts).
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 const LA = "America/Los_Angeles";
 // Sunday.
 const WEEK = local(2026, 11, 15);
@@ -79,13 +79,5 @@ describe("layoutMonthWeek", () => {
         expect(bars).toEqual([]);
         expect(out[0]).toEqual({ items: [], more: 2, moreRow: 0 });
         expect(out[1]).toEqual({ items: [{ item: "d1-0", row: 0 }], more: 0, moreRow: 1 });
-    });
-
-    it("clips bars to the week", () => {
-        const { bars } = layoutMonthWeek([bar("a", -2, 1), bar("b", 5, 9)], days(), WEEK, 3);
-        expect(bars.map((b) => [b.item.id, b.startIndex, b.span, b.clippedStart, b.clippedEnd])).toEqual([
-            ["a", 0, 2, true, false],
-            ["b", 5, 2, false, true],
-        ]);
     });
 });

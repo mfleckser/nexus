@@ -1,0 +1,43 @@
+/* Shared select with a border-triangle chevron on the wrapper. */
+
+.select-wrap {
+    position: relative;
+    display: inline-flex;
+}
+
+.select-wrap::after {
+    content: "";
+    position: absolute;
+    right: 12px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    border-right: 1.5px solid var(--text-secondary);
+    border-bottom: 1.5px solid var(--text-secondary);
+    transform: translateY(-70%) rotate(45deg);
+    pointer-events: none;
+}
+
+.select {
+    width: 100%;
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    padding: 6px 30px 6px 10px;
+    font-size: 13px;
+    cursor: pointer;
+    appearance: none;
+    transition:
+        background-color 0.1s,
+        border-color 0.1s;
+}
+
+.select:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+}
+
+.select:focus {
+    border-color: var(--border-focus);
+}
