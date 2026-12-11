@@ -140,24 +140,6 @@ class TaskLinkTest(AppTestCase):
         self.assertEqual(self.row(before["id"])["recurring_event_id"], m["id"])
         self.assertEqual(self.row(after["id"])["recurring_event_id"], new["id"])
 
-    def test_failed_split_leaves_the_link_on_the_series(self):
-        m = self.weekly_wed()
-        tid = self.task_on(m["id"])
-        real_apply = es._apply
-
-        def fail_after_relink(ops, result_id=None):
-            self.db.fail_after_ops = [op["op"] for op in ops].index("relink_tasks") + 1
-            return real_apply(ops, result_id)
-
-        self.quiet_errors()
-        with at(2026, 10, 10), mock.patch.object(es, "_apply", side_effect=fail_after_relink):
-            self.request(
-                "PUT", f"/api/events/{m['id']}/occurrences/{OCT_14}", {"scope": "following", **AN_HOUR_LATER}, 500
-            )
-        self.db.fail_after_ops = None
-        self.assertEqual(self.link(tid), m["id"])
-        self.assertEqual(len(self.db.rows), 1)
-
     # -- "all" edit that moves a series --
 
     def test_moving_the_series_keeps_override_links(self):

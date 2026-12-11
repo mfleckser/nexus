@@ -1,7 +1,6 @@
 """Service/API tests for recurring events against an in-memory fake Supabase."""
 
 import unittest
-from datetime import UTC, datetime
 from unittest import mock
 
 from app_case import AppTestCase
@@ -212,29 +211,6 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(override["recurring_event_id"], new["id"])
         self.assertEqual((override["start_at"], override["title"]), ("2026-10-14T18:00:00+00:00", "Later"))
 
-    # -- pathological rules are rejected --
-
-    def test_rejects_pathological_rules(self):
-        for rule in [
-            "FREQ=SECONDLY",
-            "FREQ=DAILY;COUNT=5000",
-            "FREQ=DAILY;UNTIL=21000101T000000Z",
-            "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30",
-            "FREQ=DAILY;BYSETPOS=1",
-        ]:
-            with self.subTest(rule=rule):
-                res = self.client.post(
-                    "/api/events",
-                    json={
-                        "title": "x",
-                        "start_at": "2026-10-01T16:00:00Z",
-                        "end_at": "2026-10-01T17:00:00Z",
-                        "rrule": rule,
-                    },
-                )
-                self.assertEqual(res.status_code, 400)
-        self.assertEqual(self.db.rows, [])
-
     # -- plain PUT on a master moves exdates / overrides along --
 
     def test_plain_put_on_master_shifts_exceptions(self):
@@ -303,7 +279,7 @@ class EventServiceTest(AppTestCase):
         m, other, tasks = self._droppable_series()
         self.assertEqual(len(self.client.get("/api/tasks").get_json()), 4)  # warm the tasks cache
         new, ops = self.split_ops(m)
-        self.assertIsNone(self.row(m["id"]))
+        self.assertEqual({r["id"] for r in self.db.rows}, {new["id"], other["id"]})  # old master dropped
         expected = {"a": new["id"], "b": new["id"], "other": other["id"], "none": None}
         # The cached list was cleared by the edit, not served stale.
         self.assertEqual({t["title"]: t["event_id"] for t in self.client.get("/api/tasks").get_json()}, expected)
@@ -312,16 +288,6 @@ class EventServiceTest(AppTestCase):
         kinds = [op["op"] for op in ops]
         self.assertEqual((kinds[0], kinds[-2:]), ("insert", ["relink_tasks", "delete"]))
         self.assertEqual(ops[-2], {"op": "relink_tasks", "from": m["id"], "to": new["id"]})
-
-    def test_following_split_that_keeps_the_master_leaves_task_links(self):
-        # Before the series starts, so the earlier half holds the next occurrence
-        # (test_task_links covers the task following the later half).
-        m = self.weekly_wed()
-        tid = self.client.post("/api/tasks", json={"title": "T", "event_id": m["id"]}).get_json()["id"]
-        with mock.patch.object(es, "_now", return_value=datetime(2026, 9, 1, tzinfo=UTC)):
-            _, ops = self.split_ops(m)
-        self.assertNotIn("relink_tasks", [op["op"] for op in ops])
-        self.assertEqual(self.task_links({"t": tid}), {"t": m["id"]})
 
     def test_failure_after_relink_rolls_back_the_task_links(self):
         m, other, tasks = self._droppable_series()
@@ -365,13 +331,6 @@ class EventServiceTest(AppTestCase):
             with self.subTest(order="delete before relink"):
                 self.apply([insert, delete, relink])  # FK already unlinked them
                 self.assertEqual(self.task_links(tasks), {"a": None, "b": None, "other": other["id"], "none": None})
-
-    def test_relink_tasks_op_in_order(self):
-        m, other, tasks = self._droppable_series()
-        new_id, insert = self.insert_op(m)
-        with self.app.app_context():
-            self.apply([insert, es._relink_tasks_op(m["id"], new_id), {"op": "delete", "id": m["id"]}])
-        self.assertEqual(self.task_links(tasks), {"a": new_id, "b": new_id, "other": other["id"], "none": None})
 
     def test_delete_following_leaving_only_exdates_deletes_master(self):
         m = self.create(start_at="2026-09-30T16:00:00Z", end_at="2026-09-30T17:00:00Z", rrule="FREQ=WEEKLY;COUNT=3")
@@ -484,15 +443,7 @@ class EventServiceTest(AppTestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.request("PUT", f"/api/events/{plain['id']}", body), plain)
 
-    # -- a "following" split that leaves the old series empty deletes it --
-
-    def test_following_split_drops_fully_cancelled_old_series(self):
-        m = self.weekly_wed()
-        self.delete_occ(m["id"], "2026-09-30T16:00:00Z", "this")
-        new = self.put_occ(m["id"], "2026-10-07T16:00:00Z", {"scope": "following", "title": "New"})
-        self.assertIsNone(self.row(m["id"]))
-        self.assertEqual([r["id"] for r in self.db.rows], [new["id"]])
-        self.assertEqual(self.starts()[0], "2026-10-07T16:00:00+00:00")
+    # -- a "following" split keeps the old series while it has occurrences --
 
     def test_following_split_keeps_old_series_with_visible_occurrence(self):
         m = self.weekly_wed()

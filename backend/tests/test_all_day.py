@@ -223,20 +223,6 @@ class AllDayTest(AllDayCase):
                 self.assertEqual(evs[1]["start_at"], "2026-10-31T16:00:00+00:00")
                 self.assertEqual(evs[1]["end_at"], "2026-10-31T17:00:00+00:00")
 
-    def test_kind_change_on_same_instants_drops_overrides(self):
-        # A legacy timed midnight-to-midnight series with a moved occurrence.
-        m = self.create(start_at=OCT_30, end_at=OCT_31, rrule="FREQ=DAILY;COUNT=3")
-        self.put(
-            f"{m['id']}/occurrences/{OCT_31}",
-            {"scope": "this", "start_at": "2026-10-31T17:00:00Z", "end_at": "2026-10-31T19:00:00Z"},
-        )
-        # Made all-day from another occurrence without moving it: the moved
-        # 10 AM override can't become an all-day row off midnight.
-        self.put(f"{m['id']}/occurrences/{OCT_30}", {"scope": "all", "all_day": True})
-        evs = self.events()
-        self.assertTrue(all(e["all_day"] for e in evs))
-        self.assertEqual([e["start_at"] for e in evs], [f"{d[:-1]}+00:00" for d in (OCT_30, OCT_31, NOV_1)])
-
 
 class AllDayRecurringEditTest(AllDayCase):
     """All-day rules combined with recurring edits that carry exceptions along
@@ -374,16 +360,22 @@ class AllDayRecurringEditTest(AllDayCase):
         self.assertEqual(row["exdates"], [])
         self.assertEqual(len(self.events()), 4)
 
-    def test_kind_change_on_same_instants_keeps_exdates(self):
+    def test_kind_change_on_same_instants_drops_overrides_and_keeps_exdates(self):
+        # A legacy timed midnight-to-midnight series with a moved occurrence.
         m = self.create(start_at=OCT_30, end_at=OCT_31, rrule="FREQ=DAILY;COUNT=3")
         self.cancel(m["id"], NOV_1)
-        self.put(f"{m['id']}/occurrences/{OCT_31}", {"scope": "this", "title": "Renamed"})
+        self.put(
+            f"{m['id']}/occurrences/{OCT_31}",
+            {"scope": "this", "start_at": "2026-10-31T17:00:00Z", "end_at": "2026-10-31T19:00:00Z"},
+        )
+        # Made all-day from another occurrence without moving it: the moved
+        # 10 AM override can't become an all-day row off midnight.
         self.put(f"{m['id']}/occurrences/{OCT_30}", {"scope": "all", "all_day": True})
         self.assertEqual(self.overrides(), [])
         self.assertEqual(self.db.rows[0]["exdates"], ["2026-11-01T07:00:00+00:00"])
-        self.assertEqual(
-            [e["start_at"] for e in self.events()], ["2026-10-30T07:00:00+00:00", "2026-10-31T07:00:00+00:00"]
-        )
+        evs = self.events()
+        self.assertTrue(all(e["all_day"] for e in evs))
+        self.assertEqual([e["start_at"] for e in evs], ["2026-10-30T07:00:00+00:00", "2026-10-31T07:00:00+00:00"])
 
     def test_following_kind_change_keeps_earlier_exceptions(self):
         m = self.timed_daily()
