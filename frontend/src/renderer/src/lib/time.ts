@@ -82,6 +82,9 @@ export function parseDateTimeInputs(dateStr: string, timeStr: string): Date | nu
     return result;
 }
 
+// Local midnight of a date input's value ("YYYY-MM-DD"); null as above.
+export const parseDateInput = (dateStr: string): Date | null => parseDateTimeInputs(dateStr, "00:00");
+
 // "Nov 3, 2026"
 export const formatDateDisplay = (d: Date): string =>
     d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
