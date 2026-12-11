@@ -8,6 +8,7 @@ import { ChipPress, useChipDrag } from "@renderer/features/calendar/drag";
 import { allDayTimes, daySpan, DayBar, dayColumnAt, layoutDayBars } from "@renderer/lib/allDay";
 import { addDays, browserTimeZone, formatTime, shiftDays } from "@renderer/lib/time";
 import { describeRrule } from "@renderer/lib/rrule";
+import { pressableProps } from "@renderer/lib/pressable";
 
 // `event`'s times moved `days` whole days: an all-day event's as the viewer's
 // local midnights, a timed one's (a multi-day bar in month view) at the same
@@ -43,8 +44,11 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
     const chipRef = useRef<HTMLDivElement>(null);
     // Days the bar is dragged (live) or dropped (waiting on the scope prompt) by.
     const [shift, setShift] = useState(0);
-    const { isOccurrence, popoverOpen, openPopover, requestUpdate, overlays } = useEventEditor(event, linkedTasks, () =>
-        setShift(0),
+    const { isOccurrence, popoverOpen, togglePopover, closePopover, requestUpdate, overlays } = useEventEditor(
+        event,
+        linkedTasks,
+        chipRef,
+        () => setShift(0),
     );
 
     // Moved by the drag: the whole event re-clipped to the row (null once it
@@ -68,7 +72,10 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
         dayColumnAt(e.clientX, press.parent, dayCount) - dayColumnAt(press.x, press.parent, dayCount);
 
     const drag = useChipDrag(chipRef, {
-        onMove: (e, press) => setShift(daysMoved(e, press)),
+        onMove: (e, press) => {
+            closePopover();
+            setShift(daysMoved(e, press));
+        },
         onDrop: (e, press) => {
             const days = daysMoved(e, press);
             if (days === 0) {
@@ -82,11 +89,6 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
         },
     });
 
-    function openFromChip(): void {
-        const rect = chipRef.current?.getBoundingClientRect();
-        if (rect) openPopover(rect);
-    }
-
     const className =
         "all-day-chip" +
         (shown?.clippedStart ? " all-day-chip-clipped-start" : "") +
@@ -98,8 +100,7 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
             <div
                 ref={chipRef}
                 className={className}
-                role="button"
-                tabIndex={0}
+                {...pressableProps(togglePopover, drag.swallowsClick)}
                 aria-expanded={popoverOpen}
                 style={style}
                 onMouseDown={(e) => {
@@ -107,15 +108,6 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
                     if (!drag.onMouseDown(e)) return;
                     e.stopPropagation();
                     e.preventDefault();
-                }}
-                onClick={() => {
-                    if (drag.swallowsClick()) return;
-                    openFromChip();
-                }}
-                onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                    e.preventDefault();
-                    openFromChip();
                 }}
             >
                 {!event.all_day && !shown?.clippedStart && (

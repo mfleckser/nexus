@@ -17,7 +17,7 @@ export type TaskItem = {
     // Opens the task popover beside `itemRef`'s element, or closes it.
     togglePopover: () => void;
     // The task popover or block-time popover while open; render it next to the item.
-    popover: React.ReactNode;
+    overlays: React.ReactNode;
 };
 
 // Completion toggle and task popover shared by the calendar's task items
@@ -47,7 +47,7 @@ export default function useTaskItem(task: Task, itemRef: React.RefObject<HTMLEle
         if (rect) setAnchor({ x: rect.right + POPOVER_GAP, y: rect.top, flipX: rect.left - POPOVER_GAP });
     }
 
-    const popover = (
+    const overlays = (
         <>
             {anchor && (
                 <TaskPopover
@@ -67,5 +67,5 @@ export default function useTaskItem(task: Task, itemRef: React.RefObject<HTMLEle
         </>
     );
 
-    return { done, toggleComplete, featureName, popoverOpen: anchor !== null, togglePopover, popover };
+    return { done, toggleComplete, featureName, popoverOpen: anchor !== null, togglePopover, overlays };
 }

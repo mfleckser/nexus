@@ -17,6 +17,7 @@ import {
 import { describeRrule } from "@renderer/lib/rrule";
 import { DaySegment, daySegment } from "@renderer/lib/eventLayout";
 import { ChipPress, clamp, clampedDayColumn, snapTo, useChipDrag } from "@renderer/features/calendar/drag";
+import { pressableProps } from "@renderer/lib/pressable";
 
 type ChipBox = { dayIndex: number; startMin: number; endMin: number };
 
@@ -56,8 +57,11 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
     // prompt is open. Nothing is committed until a scope is chosen; Cancel
     // just clears this and the chip falls back to `event`.
     const [preview, setPreview] = useState<{ start: Date; end: Date } | null>(null);
-    const { isOccurrence, popoverOpen, openPopover, requestUpdate, overlays } = useEventEditor(event, linkedTasks, () =>
-        setPreview(null),
+    const { isOccurrence, popoverOpen, togglePopover, closePopover, requestUpdate, overlays } = useEventEditor(
+        event,
+        linkedTasks,
+        chipRef,
+        () => setPreview(null),
     );
 
     const eventMinutes = (event.end_at.getTime() - event.start_at.getTime()) / 60000;
@@ -104,11 +108,6 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
         requestUpdate(data);
     }
 
-    function openFromChip(): void {
-        const rect = chipRef.current?.getBoundingClientRect();
-        if (rect) openPopover(rect);
-    }
-
     // Where a move released at `e` puts the event.
     function movedTimes(e: MouseEvent, press: ChipPress<"move" | "resize">): { start: Date; end: Date } {
         const dayDelta = clampedDayColumn(e.clientX, press.parent, dayCount) - segment.dayIndex;
@@ -152,6 +151,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
     // slice holding the event's real end) resizes it.
     const drag = useChipDrag<"move" | "resize">(chipRef, {
         onMove: (e, press) => {
+            closePopover();
             if (press.kind === "resize") setResizeEndMin(resizedEndMin(e.clientY, press.parent));
             else
                 setDragPos({
@@ -176,19 +176,9 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
             <div
                 ref={chipRef}
                 className={`event-chip${resizeEndMin !== null ? " event-chip-adjusting" : ""}${dragPos ? " event-chip-dragging" : ""}${compact ? " event-chip-compact" : ""}`}
-                role="button"
-                tabIndex={0}
+                {...pressableProps(togglePopover, drag.swallowsClick)}
                 aria-expanded={popoverOpen}
                 onMouseDown={(e) => drag.onMouseDown(e, "move")}
-                onClick={() => {
-                    if (drag.swallowsClick()) return;
-                    openFromChip();
-                }}
-                onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                    e.preventDefault();
-                    openFromChip();
-                }}
                 style={style}
             >
                 <div className="event-chip-title">

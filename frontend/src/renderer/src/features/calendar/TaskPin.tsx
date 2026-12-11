@@ -8,6 +8,7 @@ import useReportError from "@renderer/hooks/useReportError";
 import { DayMarker } from "@renderer/lib/eventLayout";
 import { clamp, clampedDayColumn, snapTo, useChipDrag } from "@renderer/features/calendar/drag";
 import { PX_PER_MIN, TASK_PIN_HEIGHT, TASK_PIN_INSET, TASK_SNAP_MINUTES } from "@renderer/features/calendar/constants";
+import { pressableProps } from "@renderer/lib/pressable";
 
 type TaskPinProps = {
     // The task (due date non-null for anything on the calendar), its due day
@@ -25,7 +26,7 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
     // Position in the grid (px) while dragged, at the width it had when
     // grabbed so it can't widen past the grid.
     const [dragPos, setDragPos] = useState<{ left: number; top: number; width: number } | null>(null);
-    const { done, toggleComplete, featureName, popoverOpen, togglePopover, popover } = useTaskItem(task, pinRef);
+    const { done, toggleComplete, featureName, popoverOpen, togglePopover, overlays } = useTaskItem(task, pinRef);
 
     const due = task.due_at;
     const cancelled = task.status === "cancelled";
@@ -67,19 +68,9 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
                 className={`task-pin${done ? " done" : ""}${cancelled ? " cancelled" : ""}${blocked ? " blocked" : ""}${dragPos ? " dragging" : ""}`}
                 style={style}
                 title={featureName ? `${task.title} · ${featureName}` : task.title}
-                role="button"
-                tabIndex={0}
+                {...pressableProps(togglePopover, drag.swallowsClick)}
                 aria-expanded={popoverOpen}
                 onMouseDown={drag.onMouseDown}
-                onClick={() => {
-                    if (drag.swallowsClick()) return;
-                    togglePopover();
-                }}
-                onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                    e.preventDefault();
-                    togglePopover();
-                }}
             >
                 <div className="task-pin-body">
                     <button
@@ -100,7 +91,7 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
                     <span className="task-pin-time">{formatTime(due)}</span>
                 </div>
             </div>
-            {popover}
+            {overlays}
         </>
     );
 }

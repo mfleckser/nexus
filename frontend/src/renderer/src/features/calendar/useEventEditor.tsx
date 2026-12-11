@@ -41,25 +41,28 @@ export function timesUpdate(event: CalendarEvent, start_at: Date, end_at: Date, 
 export type EventEditor = {
     isOccurrence: boolean;
     popoverOpen: boolean;
-    // Open the edit popover beside `rect` (the clicked chip).
-    openPopover: (rect: DOMRect) => void;
+    // Opens the edit popover beside the item, or closes it.
+    togglePopover: () => void;
+    closePopover: () => void;
     // Plain events commit straight away; occurrences wait for a scope.
     requestUpdate: (data: EventUpdate, scopes?: RecurrenceScope[]) => void;
     // The edit popover, delete confirmation and scope prompt, when open.
     overlays: React.JSX.Element;
 };
 
-// Editing shared by the time-grid chips and the all-day bars. `linkedTasks`
-// (tasks this event is a time block for) are listed in the popover.
+// Editing shared by the calendar's event items (time-grid chips, all-day
+// bars, month lines). `itemRef` is the item's element; `linkedTasks` (tasks
+// this event is a time block for) are listed in the popover.
 // `onScopeSettled` runs when the scope prompt closes either way (e.g. to drop
 // a drag preview).
 export default function useEventEditor(
     event: CalendarEvent,
     linkedTasks: Task[],
+    itemRef: React.RefObject<HTMLElement | null>,
     onScopeSettled?: () => void,
 ): EventEditor {
     const [pendingScope, setPendingScope] = useState<PendingScope | null>(null);
-    // Edit popover anchor, captured from the chip's rect on open; null = closed.
+    // Edit popover anchor, captured from the item's rect on open; null = closed.
     const [popoverAnchor, setPopoverAnchor] = useState<PopoverAnchor | null>(null);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
     const { updateEvent, deleteEvent } = useEvents();
@@ -168,8 +171,13 @@ export default function useEventEditor(
         else setShowConfirmDelete(true);
     };
 
-    function openPopover(rect: DOMRect): void {
-        setPopoverAnchor({ x: rect.right + POPOVER_GAP, y: rect.top, flipX: rect.left - POPOVER_GAP });
+    function togglePopover(): void {
+        if (popoverAnchor) {
+            setPopoverAnchor(null);
+            return;
+        }
+        const rect = itemRef.current?.getBoundingClientRect();
+        if (rect) setPopoverAnchor({ x: rect.right + POPOVER_GAP, y: rect.top, flipX: rect.left - POPOVER_GAP });
     }
 
     const overlays = (
@@ -180,6 +188,7 @@ export default function useEventEditor(
                 <div inert={pendingScope !== null}>
                     <NewEventPopover
                         anchor={popoverAnchor}
+                        ignoreRef={itemRef}
                         initialStart={shown.start_at}
                         initialEnd={shown.end_at}
                         initialAllDay={allDay}
@@ -215,5 +224,12 @@ export default function useEventEditor(
         </>
     );
 
-    return { isOccurrence, popoverOpen: popoverAnchor !== null, openPopover, requestUpdate, overlays };
+    return {
+        isOccurrence,
+        popoverOpen: popoverAnchor !== null,
+        togglePopover,
+        closePopover: () => setPopoverAnchor(null),
+        requestUpdate,
+        overlays,
+    };
 }

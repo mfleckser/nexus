@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useId, useRef, useState } from "react";
+import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import "./newEventPopover.css";
 import categoryData from "./categories.json";
@@ -114,6 +114,9 @@ function initialRepeatState(
 
 export type NewEventPopoverProps = {
     anchor: PopoverAnchor;
+    // Presses inside this element don't count as outside clicks (the chip
+    // toggles the popover itself).
+    ignoreRef?: RefObject<HTMLElement | null>;
     // For an all-day event: local midnight of its first day, and of the day
     // after its last. Defaults to an hour after the start.
     initialStart: Date;
@@ -138,6 +141,7 @@ export type NewEventPopoverProps = {
 
 function NewEventPopover({
     anchor,
+    ignoreRef,
     initialStart,
     initialEnd,
     initialAllDay = false,
@@ -224,7 +228,7 @@ function NewEventPopover({
         });
     }, [title, description, startMs, endMs, allDay, category, rrule, onDraftChange]);
 
-    useDismiss(rootRef, onClose);
+    useDismiss(rootRef, onClose, { ignoreRef });
 
     // undefined = custom form currently invalid.
     function computeRrule(): string | null | undefined {
