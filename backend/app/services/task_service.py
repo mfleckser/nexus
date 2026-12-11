@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 
 from app import validation as v
-from app.errors import first_row
+from app.errors import ValidationError, first_row
 from app.extensions import cache as c
 from app.extensions.supabase import supabase
 
@@ -24,24 +24,18 @@ def _validate(fields: dict):
     v.check_text(fields, "event_id")
 
 
-def get_all_tasks():
-    """All tasks, oldest first (id breaks created_at ties) so the order is stable."""
-
-    def load():
-        return supabase.table("tasks").select("*").order("created_at").order("id").execute().data
-
-    return c.get_or_load(c.TASKS, load)
-
-
 def list_tasks(args) -> list:
-    """GET /tasks, optionally filtered by project_id, feature_id and status (a
+    """GET /tasks, oldest first (id breaks created_at ties) so the order is
+    stable, optionally filtered by project_id, feature_id and status (a
     comma-separated list). Filters run over the cached full list."""
-    tasks = get_all_tasks()
     statuses = None
     if "status" in args:
         statuses = {s.strip() for s in args["status"].split(",")}
-        for status in statuses:
-            v.check_choice({"status": status}, "status", TASK_STATUSES)
+        if statuses - set(TASK_STATUSES):
+            raise ValidationError(f"status must be one of {', '.join(TASK_STATUSES)}")
+    tasks = c.get_or_load(
+        c.TASKS, lambda: supabase.table("tasks").select("*").order("created_at").order("id").execute().data
+    )
     return [
         t
         for t in tasks
