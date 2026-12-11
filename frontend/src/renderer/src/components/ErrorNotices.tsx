@@ -14,7 +14,7 @@ type Notice = { id: number; title: string; detail: string };
 export default function ErrorNoticesProvider({ children }: { children: ReactNode }) {
     const [notices, setNotices] = useState<Notice[]>([]);
     const nextId = useRef(0);
-    // Notice id by "title\ndetail", for de-duplication; and dismiss timers by id.
+    // Notice id by "title\ndetail", oldest first, for de-duplication; and dismiss timers by id.
     const idByKey = useRef(new Map<string, number>());
     const timers = useRef(new Map<number, number>());
 
@@ -32,18 +32,20 @@ export default function ErrorNoticesProvider({ children }: { children: ReactNode
             console.error(title, err);
             const detail = errorMessage(err);
             const key = `${title}\n${detail}`;
-            let id = idByKey.current.get(key);
-            if (id === undefined) {
-                const newId = nextId.current++;
-                id = newId;
-                idByKey.current.set(key, newId);
-                setNotices((prev) => [...prev, { id: newId, title, detail }].slice(-MAX_NOTICES));
+            const id = idByKey.current.get(key) ?? nextId.current++;
+            if (!idByKey.current.has(key)) {
+                // At the cap the oldest goes, key and timer too, so a repeat of it shows again.
+                if (idByKey.current.size >= MAX_NOTICES) {
+                    const [oldest] = idByKey.current.values();
+                    dismiss(oldest);
+                }
+                idByKey.current.set(key, id);
+                setNotices((prev) => [...prev, { id, title, detail }]);
             }
-            const noticeId = id;
-            clearTimeout(timers.current.get(noticeId));
+            clearTimeout(timers.current.get(id));
             timers.current.set(
-                noticeId,
-                window.setTimeout(() => dismiss(noticeId), DISMISS_AFTER_MS),
+                id,
+                window.setTimeout(() => dismiss(id), DISMISS_AFTER_MS),
             );
         },
         [dismiss],
