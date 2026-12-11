@@ -13,7 +13,9 @@ import { useProjects } from "../useProjects";
 import { useLoadTaskFeatures } from "../useTaskFeatures";
 import useReportError from "@renderer/hooks/useReportError";
 import useDragAutoScroll from "@renderer/hooks/useDragAutoScroll";
-import { TASK_STATUS_LABELS, compareCompleted, fitCount } from "@renderer/lib/kanban";
+import { TASK_STATUS_LABELS, compareCompleted } from "@renderer/lib/kanban";
+import { featureNameFor } from "@renderer/lib/taskFeatures";
+import { measureFitCounts, sameCounts } from "./kanbanMeasure";
 
 const STATUSES: { key: TaskStatus; label: string }[] = (["todo", "active", "blocked", "complete"] as const).map(
     (key) => ({ key, label: TASK_STATUS_LABELS[key] }),
@@ -41,59 +43,53 @@ const DEFAULT_COMPLETE_COUNT = 3;
 
 type DropTarget = { status: TaskStatus; feature_id: string | null };
 
-const px = (v: string) => parseFloat(v) || 0;
+// Board statuses only: a status with no column (cancelled) shows under To Do.
+const statusOf = (t: Task): TaskStatus => (STATUSES.some((s) => s.key === t.status) ? t.status : "todo");
 
-// Vertical padding + border of an element.
-function verticalChrome(cs: CSSStyleDeclaration): number {
-    return px(cs.paddingTop) + px(cs.paddingBottom) + px(cs.borderTopWidth) + px(cs.borderBottomWidth);
-}
+type Row = { key: string; name: string; featureId: string | null; hasNotes: boolean };
 
-// Height from an element's first in-flow child's top to its last one's bottom: its
-// content's own height, even when the grid row stretches the element taller. Absolutely
-// positioned children (the add-task popover, the measurement layer) don't count.
-function contentSpan(el: Element): number {
-    const inFlow = [...el.children].filter((c) => getComputedStyle(c).position !== "absolute");
-    const first = inFlow[0];
-    const last = inFlow[inFlow.length - 1];
-    if (!first || !last) return 0;
-    return last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
-}
+type CompleteCellArgs = {
+    // The row's completed tasks.
+    completed: Task[];
+    // The row has other cards to size against; else DEFAULT_COMPLETE_COUNT show.
+    sized: boolean;
+    // Measured count of cards that fit (measureFitCounts).
+    fit: number | undefined;
+    expanded: boolean;
+    editingTaskId: string | null;
+    setExpanded: (expanded: boolean) => void;
+};
 
-// For each row with a measurement layer (see .kb-complete-measure), how many completed
-// cards fit within the row's height as set by its feature label and other status
-// columns, so a collapsed Complete column never makes the row taller.
-function measureFitCounts(grid: HTMLElement): Record<string, number> {
-    const counts: Record<string, number> = {};
-    for (const layer of grid.querySelectorAll<HTMLElement>(".kb-complete-measure")) {
-        const cell = layer.parentElement;
-        const rowKey = cell?.dataset.row;
-        if (!cell || !rowKey) continue;
-        const cs = getComputedStyle(cell);
-        const chrome = verticalChrome(cs);
-        // Cells are border-box: the content area their min-height leaves.
-        let available = px(cs.minHeight) - chrome;
-        const row = CSS.escape(rowKey);
-        for (const other of grid.querySelectorAll(`.kb-cell[data-row="${row}"]:not(.kb-cell-complete)`)) {
-            available = Math.max(available, contentSpan(other));
-        }
-        // The label cell has its own padding; convert its height to this cell's content area.
-        const label = grid.querySelector(`.kb-feature-label[data-row="${row}"]`);
-        if (label) {
-            const labelHeight = contentSpan(label) + verticalChrome(getComputedStyle(label));
-            available = Math.max(available, labelHeight - chrome);
-        }
-        const heights = [...layer.querySelectorAll(":scope > .task-card")].map(
-            (el) => el.getBoundingClientRect().height,
-        );
-        const buttonHeight = layer.querySelector(".kb-show-more")?.getBoundingClientRect().height ?? 0;
-        counts[rowKey] = fitCount(heights, px(cs.rowGap), buttonHeight, available);
-    }
-    return counts;
-}
-
-function sameCounts(a: Record<string, number>, b: Record<string, number>): boolean {
-    const keys = Object.keys(a);
-    return keys.length === Object.keys(b).length && keys.every((k) => a[k] === b[k]);
+// A row's Complete column: most recent first, cut to what fits unless expanded, with
+// its show more/less toggle and the invisible layer that measures the fit.
+function completeCell({ completed, sized, fit, expanded, editingTaskId, setExpanded }: CompleteCellArgs) {
+    const sorted = completed.toSorted(compareCompleted);
+    const collapsedCount = sized ? (fit ?? 1) : DEFAULT_COMPLETE_COUNT;
+    let shown = expanded ? sorted : sorted.slice(0, collapsedCount);
+    // Keep a task being edited on screen even if it'd be cut.
+    const editing = sorted.find((t) => t.id === editingTaskId);
+    if (editing && !shown.includes(editing)) shown = [...shown, editing];
+    const hiddenCount = sorted.length - shown.length;
+    const toggle =
+        hiddenCount > 0 || (expanded && sorted.length > collapsedCount) ? (
+            <button type="button" className="kb-add-task-btn kb-show-more" onClick={() => setExpanded(hiddenCount > 0)}>
+                {hiddenCount > 0 ? `Show ${hiddenCount} more` : "Show less"}
+            </button>
+        ) : null;
+    // Invisible copies of every completed card at the cell's width, measured to pick
+    // collapsedCount.
+    const measureLayer =
+        sized && sorted.length > 0 ? (
+            <div className="kb-complete-measure" aria-hidden>
+                {sorted.map((t) => (
+                    <TaskCard key={t.id} task={t} compact />
+                ))}
+                <button type="button" className="kb-add-task-btn kb-show-more">
+                    Show {sorted.length} more
+                </button>
+            </div>
+        ) : null;
+    return { shown, toggle, measureLayer };
 }
 
 function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
@@ -116,9 +112,9 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
     // Also reloads them when a task arrives in a feature created elsewhere (an agent).
     useLoadTaskFeatures(project.id);
 
-    const rows = [
-        { key: GENERAL_ROW, name: "General", featureId: null as string | null, hasNotes: false },
-        ...features.map((f) => ({ key: f.id, name: f.name, featureId: f.id as string | null, hasNotes: f.has_notes })),
+    const rows: Row[] = [
+        { key: GENERAL_ROW, name: "General", featureId: null, hasNotes: false },
+        ...features.map((f) => ({ key: f.id, name: f.name, featureId: f.id, hasNotes: f.has_notes })),
     ];
 
     const [draggingId, setDraggingId] = useState<string | null>(null);
@@ -140,10 +136,6 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
         if (row && status) hoverCell(status as TaskStatus, row === GENERAL_ROW ? null : row);
         else setDropTarget(null);
     });
-
-    const statusOf = (t: Task) => {
-        return STATUSES.some((s) => s.key === t.status) ? t.status : "todo";
-    };
 
     const editingTask = projectTasks.find((t) => t.id === editingTaskId);
     const viewingTask = projectTasks.find((t) => t.id === viewingTaskId);
@@ -260,18 +252,14 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                                     }).catch((err) => reportError("Couldn't add task", err));
                                                     setFormRow(null);
                                                 }}
-                                                onCancel={() => {
-                                                    setFormRow(null);
-                                                }}
+                                                onCancel={() => setFormRow(null)}
                                             />
                                         </div>
                                     ) : (
                                         <button
                                             type="button"
                                             className="kb-add-task-btn"
-                                            onClick={() => {
-                                                setFormRow(row.key);
-                                            }}
+                                            onClick={() => setFormRow(row.key)}
                                         >
                                             + Add task
                                         </button>
@@ -280,51 +268,16 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                 {STATUSES.map((s) => {
                                     const isComplete = s.key === "complete";
                                     const cellTasks = rowTasks.filter((t) => statusOf(t) === s.key);
-                                    let shown = cellTasks;
-                                    let toggle: React.JSX.Element | null = null;
-                                    let measureLayer: React.JSX.Element | null = null;
-                                    if (isComplete) {
-                                        const completed = cellTasks.toSorted(compareCompleted);
-                                        const sized = rowTasks.length > completed.length;
-                                        const collapsedCount = sized
-                                            ? (fitCounts[row.key] ?? 1)
-                                            : DEFAULT_COMPLETE_COUNT;
-                                        const expanded = expandedRows.has(row.key);
-                                        shown = expanded ? completed : completed.slice(0, collapsedCount);
-                                        // Keep a task being edited on screen even if it'd be cut.
-                                        const editing = completed.find((t) => t.id === editingTaskId);
-                                        if (editing && !shown.includes(editing)) shown = [...shown, editing];
-                                        const hiddenCount = completed.length - shown.length;
-                                        if (hiddenCount > 0 || (expanded && completed.length > collapsedCount)) {
-                                            toggle = (
-                                                <button
-                                                    type="button"
-                                                    className="kb-add-task-btn kb-show-more"
-                                                    onClick={() => setRowExpanded(row.key, hiddenCount > 0)}
-                                                >
-                                                    {hiddenCount > 0 ? `Show ${hiddenCount} more` : "Show less"}
-                                                </button>
-                                            );
-                                        }
-                                        // Invisible copies of every completed card at the cell's
-                                        // width, measured to pick collapsedCount (measureFitCounts).
-                                        if (sized && completed.length > 0) {
-                                            measureLayer = (
-                                                <div className="kb-complete-measure" aria-hidden>
-                                                    {completed.map((t) => (
-                                                        <TaskCard key={t.id} task={t} compact />
-                                                    ))}
-                                                    <button
-                                                        type="button"
-                                                        className="kb-add-task-btn kb-show-more"
-                                                        tabIndex={-1}
-                                                    >
-                                                        Show {completed.length} more
-                                                    </button>
-                                                </div>
-                                            );
-                                        }
-                                    }
+                                    const complete = isComplete
+                                        ? completeCell({
+                                              completed: cellTasks,
+                                              sized: rowTasks.length > cellTasks.length,
+                                              fit: fitCounts[row.key],
+                                              expanded: expandedRows.has(row.key),
+                                              editingTaskId,
+                                              setExpanded: (expanded) => setRowExpanded(row.key, expanded),
+                                          })
+                                        : null;
                                     return (
                                         <div
                                             key={s.key}
@@ -340,9 +293,9 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                                 if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
                                                 setDropTarget(null);
                                             }}
-                                            onDrop={() => handleDrop()}
+                                            onDrop={handleDrop}
                                         >
-                                            {shown.map((t) =>
+                                            {(complete?.shown ?? cellTasks).map((t) =>
                                                 editingTaskId === t.id ? (
                                                     <div
                                                         key={t.id}
@@ -377,8 +330,8 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                                     />
                                                 ),
                                             )}
-                                            {toggle}
-                                            {measureLayer}
+                                            {complete?.toggle}
+                                            {complete?.measureLayer}
                                         </div>
                                     );
                                 })}
@@ -407,11 +360,7 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
             {viewingTask && (
                 <TaskDetailModal
                     task={viewingTask}
-                    featureName={
-                        viewingTask.feature_id
-                            ? (features.find((f) => f.id === viewingTask.feature_id)?.name ?? null)
-                            : "General"
-                    }
+                    featureName={viewingTask.feature_id ? featureNameFor(viewingTask, featuresByProjectId) : "General"}
                     onEdit={() => {
                         setViewingTaskId(null);
                         setEditingTaskId(viewingTask.id);
