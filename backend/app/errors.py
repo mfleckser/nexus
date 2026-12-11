@@ -15,8 +15,8 @@ class AppError(Exception):
 
 
 class ValidationError(AppError, ValueError):
-    """Bad client input -> 400. Subclasses ValueError so pure helpers (e.g.
-    recurrence) can raise it without depending on Flask."""
+    """Bad client input -> 400. Also a ValueError: bad input to the pure
+    helpers (e.g. recurrence) is one, as their tests expect."""
 
     status = 400
 
