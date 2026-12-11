@@ -87,7 +87,6 @@
     border-radius: var(--radius-sm);
     padding: 4px 8px;
     margin-left: -4px;
-    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
@@ -195,7 +194,6 @@
     border-top: 1px solid var(--border-default);
     border-bottom-left-radius: inherit;
     border-bottom-right-radius: inherit;
-    font-family: var(--font-sans);
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;

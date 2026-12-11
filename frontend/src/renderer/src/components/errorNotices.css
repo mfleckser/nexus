@@ -20,7 +20,6 @@
     border-left: 3px solid var(--status-danger);
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);
-    font-family: var(--font-sans);
     pointer-events: auto;
     animation: error-notice-in 0.15s ease-out;
 }

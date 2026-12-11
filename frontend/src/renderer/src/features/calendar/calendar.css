@@ -13,7 +13,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
-    font-family: var(--font-sans);
 }
 
 .header-left {
@@ -30,7 +29,6 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     padding: 6px 14px;
-    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
@@ -46,7 +44,6 @@
     border: 1px solid var(--accent);
     border-radius: var(--radius-md);
     padding: 6px 14px;
-    font-family: inherit;
     font-size: 13px;
     font-weight: 600;
     white-space: nowrap;
@@ -88,7 +85,6 @@
     color: var(--text-secondary);
     border: none;
     padding: 4px 12px;
-    font-family: inherit;
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -130,7 +126,6 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     padding: 6px 30px 6px 12px;
-    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
@@ -170,7 +165,6 @@
     display: grid;
     grid-template-columns: 52px repeat(var(--day-count), 1fr);
     grid-template-rows: auto auto 1fr;
-    font-family: var(--font-sans);
     /* height: 100%; */
     width: 100%;
     background: var(--bg-surface);

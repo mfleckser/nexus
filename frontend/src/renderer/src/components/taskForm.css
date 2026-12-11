@@ -14,7 +14,6 @@
     border-radius: var(--radius-md);
     padding: 8px 10px;
     font-size: 13px;
-    font-family: var(--font-sans);
     transition:
         border-color 0.1s,
         background-color 0.1s;
@@ -82,7 +81,6 @@
     padding: 6px 12px;
     font-size: 12px;
     font-weight: 500;
-    font-family: var(--font-sans);
     cursor: pointer;
     transition:
         background-color 0.1s,

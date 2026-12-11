@@ -14,7 +14,6 @@
 
 .cd-btn {
     border-radius: var(--radius-md);
-    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     padding: 6px 14px;

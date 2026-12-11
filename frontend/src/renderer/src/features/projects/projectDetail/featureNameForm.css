@@ -14,7 +14,6 @@
     color: var(--text-primary);
     border: 1px solid var(--border-default);
     border-radius: var(--radius-sm);
-    font-family: var(--font-sans);
     font-size: 13px;
     outline: none;
     transition: border-color 0.1s;
@@ -32,7 +31,6 @@
     flex-shrink: 0;
     padding: 7px 12px;
     border-radius: var(--radius-sm);
-    font-family: var(--font-sans);
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;

@@ -3,7 +3,6 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    font-family: var(--font-sans);
     background: var(--bg-surface);
     color: var(--text-primary);
     border: 1px solid var(--border-default);
@@ -70,7 +69,6 @@
     padding: 0;
     border: none;
     background: transparent;
-    font-family: inherit;
     font-size: 12px;
     font-weight: 500;
     cursor: pointer;
@@ -213,7 +211,6 @@
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--text-secondary);
-    font-family: inherit;
     font-size: 11px;
     font-weight: 600;
     text-align: left;
