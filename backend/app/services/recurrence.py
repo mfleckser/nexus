@@ -76,15 +76,6 @@ def format_rule(parts: dict) -> str:
     return ";".join(f"{k}={v}" for k, v in parts.items())
 
 
-def is_bounded(body: str) -> bool:
-    parts = parse_rule(body)
-    return "COUNT" in parts or "UNTIL" in parts
-
-
-def without_bounds(parts: dict) -> dict:
-    return {k: v for k, v in parts.items() if k not in ("COUNT", "UNTIL")}
-
-
 # ---- building / validating ----------------------------------------------
 
 
@@ -174,8 +165,7 @@ def has_visible_occurrence(body: str, start: datetime, tz_name: str, excluded, a
 
 
 def is_occurrence(body: str, start: datetime, tz_name: str, instant: datetime) -> bool:
-    rule = build_rule(body, start, tz_name)
-    return any(to_utc(o) == to_utc(instant) for o in rule.between(instant, instant, inc=True))
+    return bool(build_rule(body, start, tz_name).between(instant, instant, inc=True))
 
 
 def occurrences_between(body: str, start: datetime, tz_name: str, instants) -> set:
@@ -208,17 +198,14 @@ def expand(body, start, end, tz_name, window_start, window_end, excluded=()):
     for occ in rule.between(window_start - lookback, window_end, inc=True):
         occ = to_utc(occ)
         occ_end = occurrence_end(occ, start, end, tz_name)
-        if not (occ < window_end and occ_end > window_start):
-            continue
-        if occ in excluded:
-            continue
-        result.append((occ, occ_end))
+        if occ < window_end and occ_end > window_start and occ not in excluded:
+            result.append((occ, occ_end))
     return result
 
 
 def recurrence_end(body: str, start: datetime, end: datetime, tz_name: str):
     """End of the last occurrence for a bounded rule (COUNT/UNTIL), else None."""
-    if not is_bounded(body):
+    if not {"COUNT", "UNTIL"} & parse_rule(body).keys():
         return None
     last = None
     for i, occ in enumerate(build_rule(body, start, tz_name)):
@@ -256,7 +243,7 @@ def truncate(body: str, start: datetime, tz_name: str, split_at: datetime):
     if before == 0:
         return None, remaining
 
-    truncated = without_bounds(parts)
+    truncated = {k: v for k, v in parts.items() if k not in ("COUNT", "UNTIL")}
     truncated["UNTIL"] = format_until(split_at - timedelta(seconds=1))
     return format_rule(truncated), remaining
 
