@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import "./projectModal.css";
 import Modal from "@renderer/components/Modal";
 import { PROJECT_STATUSES, ProjectStatus } from "@renderer/types";
@@ -6,13 +6,40 @@ import { PROJECT_STATUSES, ProjectStatus } from "@renderer/types";
 const PROJECT_TYPES = ["coding", "learning", "fitness", "other"];
 
 // "" = no type / no status (stored as null).
-export type ProjectFormValues = {
+type ProjectFormValues = {
     title: string;
     description: string;
     type: string;
     status: ProjectStatus | "";
     show_tasks_in_main_view: boolean;
 };
+
+// A row of pill buttons, `selected` highlighted.
+function Options<T extends string>({
+    values,
+    selected,
+    onPick,
+}: {
+    values: readonly T[];
+    selected: string;
+    onPick: (value: T) => void;
+}): React.JSX.Element {
+    return (
+        <div className="pm-options">
+            {values.map((v) => (
+                <button
+                    key={v}
+                    type="button"
+                    className={`pm-option${selected === v ? " pm-option-selected" : ""}`}
+                    aria-pressed={selected === v}
+                    onClick={() => onPick(v)}
+                >
+                    {v}
+                </button>
+            ))}
+        </div>
+    );
+}
 
 type ProjectModalProps = {
     heading: string;
@@ -28,12 +55,6 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
     const [type, setType] = useState(initial?.type ?? "");
     const [status, setStatus] = useState<ProjectStatus | "">(initial?.status ?? "");
     const [showTasks, setShowTasks] = useState(initial?.show_tasks_in_main_view ?? true);
-    const titleRef = useRef<HTMLInputElement>(null);
-
-    useEffect(() => {
-        titleRef.current?.focus();
-    }, []);
-
     function handleSubmit(e: React.FormEvent) {
         e.preventDefault();
         const trimmed = title.trim();
@@ -48,7 +69,6 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                 <label className="pm-field">
                     <span className="pm-label">Title</span>
                     <input
-                        ref={titleRef}
                         className="pm-input"
                         type="text"
                         placeholder="Project title"
@@ -72,53 +92,28 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                     <span className="pm-label">
                         Type<span className="pm-optional">optional</span>
                     </span>
-                    <div className="pm-options">
-                        {PROJECT_TYPES.map((t) => (
-                            <button
-                                key={t}
-                                type="button"
-                                className={`pm-option${type === t ? " pm-option-selected" : ""}`}
-                                aria-pressed={type === t}
-                                onClick={() => setType(type === t ? "" : t)}
-                            >
-                                {t}
-                            </button>
-                        ))}
-                    </div>
+                    <Options values={PROJECT_TYPES} selected={type} onPick={(t) => setType(type === t ? "" : t)} />
                 </div>
 
                 {initial && (
-                    <div className="pm-field">
-                        <span className="pm-label">Status</span>
-                        <div className="pm-options">
-                            {PROJECT_STATUSES.map((s) => (
-                                <button
-                                    key={s}
-                                    type="button"
-                                    className={`pm-option${status === s ? " pm-option-selected" : ""}`}
-                                    aria-pressed={status === s}
-                                    onClick={() => setStatus(s)}
-                                >
-                                    {s}
-                                </button>
-                            ))}
+                    <>
+                        <div className="pm-field">
+                            <span className="pm-label">Status</span>
+                            <Options values={PROJECT_STATUSES} selected={status} onPick={setStatus} />
                         </div>
-                    </div>
-                )}
-
-                {initial && (
-                    <div className="pm-field pm-field-row">
-                        <span className="pm-label">Show tasks in main view</span>
-                        <button
-                            type="button"
-                            role="switch"
-                            aria-checked={showTasks}
-                            className={`pm-switch${showTasks ? " pm-switch-on" : ""}`}
-                            onClick={() => setShowTasks((prev) => !prev)}
-                        >
-                            <span className="pm-switch-thumb" />
-                        </button>
-                    </div>
+                        <div className="pm-field pm-field-row">
+                            <span className="pm-label">Show tasks in main view</span>
+                            <button
+                                type="button"
+                                role="switch"
+                                aria-checked={showTasks}
+                                className={`pm-switch${showTasks ? " pm-switch-on" : ""}`}
+                                onClick={() => setShowTasks((prev) => !prev)}
+                            >
+                                <span className="pm-switch-thumb" />
+                            </button>
+                        </div>
+                    </>
                 )}
 
                 <div className="pm-actions">

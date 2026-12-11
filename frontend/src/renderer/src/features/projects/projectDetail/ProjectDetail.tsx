@@ -98,7 +98,7 @@ function ProjectDetail(): React.JSX.Element {
                                 submitLabel="Save"
                                 initial={{
                                     title: project.title,
-                                    description: project.description || "",
+                                    description: project.description,
                                     type: project.type || "",
                                     status: project.status ?? "",
                                     show_tasks_in_main_view: project.show_tasks_in_main_view,
