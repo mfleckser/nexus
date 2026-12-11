@@ -3,7 +3,8 @@ what the services use. Timestamps are stored the way PostgREST returns them
 (UTC ISO with +00:00) and compared as instants. A few Postgres behaviors are
 mimicked because the API maps them to status codes: NOT NULL (23502), CHECK
 (23514), UNIQUE (23505), FK to a missing master (23503), invalid uuid /
-timestamp text (22P02 / 22007), and FK on-delete cascade / set null.
+timestamp text (22P02 / 22007), and FK on-delete cascade / set null; also
+generated columns (features.has_notes).
 `rpc("apply_event_writes")` mirrors the SQL function of that name,
 all-or-nothing like a Postgres transaction, incl. its stale-write guard (PT409)."""
 
@@ -28,14 +29,15 @@ TABLES = {
         },
         "not_null": {"title", "start_at", "end_at", "timezone", "exdates"},
         "unique": ("recurring_event_id", "original_start_at"),  # deferrable in SQL
+        "row_check": lambda r: _instant(r["end_at"]) > _instant(r["start_at"]),
     },
     "tasks": {
         "defaults": {
             "title": None, "description": None, "status": "todo", "due_at": None, "completed_at": None,
             "project_id": None, "feature_id": None, "event_id": None,
         },
-        "not_null": {"title"},
-        "checks": {"status": {None, "todo", "active", "blocked", "complete", "cancelled"}},
+        "not_null": {"title", "status"},
+        "checks": {"status": {"todo", "active", "blocked", "complete", "cancelled"}},
     },
     "projects": {
         "defaults": {
@@ -47,6 +49,7 @@ TABLES = {
     "features": {
         "defaults": {"project_id": None, "name": None, "notes": None, "notes_updated_at": None},
         "not_null": {"project_id", "name"},
+        "generated": {"has_notes": lambda r: bool(r["notes"] and re.search(r"\S", r["notes"]))},
     },
 }  # fmt: skip
 
@@ -183,6 +186,16 @@ class _Query:
             if allowed is not None and row.get(c) not in allowed:
                 raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
 
+    def _check_rows(self, rows):
+        """Table CHECKs over whole rows, as they'd be written."""
+        check = TABLES[self.table].get("row_check")
+        if check and not all(check(r) for r in rows):
+            raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
+
+    def _generate(self, row):
+        for col, value_of in TABLES[self.table].get("generated", {}).items():
+            row[col] = value_of(row)
+
     def execute(self):
         if self.db.fail_on == self.op:
             raise RuntimeError("simulated DB failure")
@@ -200,6 +213,8 @@ class _Query:
             row.update(copy.deepcopy(TABLES[self.table]["defaults"]))
             row.update({k: _store(k, v) for k, v in self.payload.items()})
             self._check_values(row, row.keys())
+            self._check_rows([row])
+            self._generate(row)
             self.db.check_foreign_keys(self.table, [row])
             rows.append(row)
             try:
@@ -214,10 +229,12 @@ class _Query:
             values = {k: _store(k, v) for k, v in self.payload.items()}
             self._check_values(values, values.keys())
             now = self.db.tick()
+            self._check_rows([{**r, **values} for r in match])
             self.db.check_foreign_keys(self.table, [{**r, **values} for r in match])
             before = copy.deepcopy(match)
             for r in match:
                 r.update(values, updated_at=now)
+                self._generate(r)
             try:
                 self.db.check_unique(self.table)
             except PostgrestAPIError:
