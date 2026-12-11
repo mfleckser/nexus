@@ -101,7 +101,6 @@
     min-width: 0;
     background: transparent;
     border: none;
-    outline: none;
     color: var(--text-primary);
     font-size: 13px;
     padding: 7px 0;

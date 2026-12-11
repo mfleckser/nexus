@@ -39,8 +39,8 @@
 }
 
 .kb-grid {
+    /* Columns set inline (gridColumns in KanbanBoard.tsx). */
     display: grid;
-    /* grid-template-columns is set inline (gridColumns in KanbanBoard.tsx). */
 }
 
 /* Header row — status columns. Sticky so feature rows scroll beneath it. */

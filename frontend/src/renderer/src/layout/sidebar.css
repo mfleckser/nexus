@@ -8,7 +8,6 @@
     background: var(--bg-surface);
     border-right: 1px solid var(--border-default);
     overflow: hidden;
-    /* transition: width 0.16s ease; */
 }
 
 .sidebar.collapsed {
