@@ -31,7 +31,12 @@ def _validate(fields: dict):
 
 
 def get_all_projects():
-    return c.get_or_load(c.PROJECTS, lambda: supabase.table("projects").select(*PROJECT_LIST_COLUMNS).execute().data)
+    """Oldest first (id breaks created_at ties): Postgres has no row order of
+    its own, and an edited row tends to move to the end."""
+    return c.get_or_load(
+        c.PROJECTS,
+        lambda: supabase.table("projects").select(*PROJECT_LIST_COLUMNS).order("created_at").order("id").execute().data,
+    )
 
 
 def get_project(project_id: str):
@@ -86,10 +91,18 @@ def _with_has_notes(feature: dict) -> dict:
 
 
 def get_project_features(project_id: str):
-    """The list leaves out the notes text but says whether there is any (`has_notes`)."""
+    """The list, oldest first like projects', leaves out the notes text but
+    says whether there is any (`has_notes`)."""
 
     def load():
-        res = supabase.table("features").select(*FEATURE_LIST_COLUMNS, "notes").eq("project_id", project_id).execute()
+        res = (
+            supabase.table("features")
+            .select(*FEATURE_LIST_COLUMNS, "notes")
+            .eq("project_id", project_id)
+            .order("created_at")
+            .order("id")
+            .execute()
+        )
         return [{k: f[k] for k in (*FEATURE_LIST_COLUMNS, "has_notes")} for f in map(_with_has_notes, res.data)]
 
     return c.get_or_load(c.project_features(project_id), load)
