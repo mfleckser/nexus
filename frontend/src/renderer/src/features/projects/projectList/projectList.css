@@ -143,12 +143,12 @@
     padding: 6px 28px 6px 10px;
 }
 
-.select-wrap.projects-sort {
-    margin-left: auto;
-}
-
-.select-wrap.projects-sort::after {
+.projects-toolbar .select-wrap::after {
     right: 11px;
     width: 5px;
     height: 5px;
+}
+
+.select-wrap.projects-sort {
+    margin-left: auto;
 }
