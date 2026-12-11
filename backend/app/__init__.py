@@ -23,9 +23,7 @@ def create_app():
     register_error_handlers(app)
     require_api_token(app, api_token())
 
-    app.register_blueprint(health_bp, url_prefix="/api")
-    app.register_blueprint(tasks_bp, url_prefix="/api")
-    app.register_blueprint(events_bp, url_prefix="/api")
-    app.register_blueprint(projects_bp, url_prefix="/api")
+    for bp in (health_bp, tasks_bp, events_bp, projects_bp):
+        app.register_blueprint(bp, url_prefix="/api")
 
     return app
