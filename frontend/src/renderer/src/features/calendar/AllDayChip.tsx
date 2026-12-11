@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { Repeat } from "lucide-react";
 import { CalendarEvent, Task } from "@renderer/types";
 import useEventEditor, { formTimes, timesUpdate } from "@renderer/features/calendar/useEventEditor";
 import { categoryColor } from "@renderer/features/calendar/categories";
-import { ALL_DAY_ROW_PX, DRAG_THRESHOLD } from "@renderer/features/calendar/constants";
+import { ALL_DAY_ROW_PX } from "@renderer/features/calendar/constants";
+import { ChipPress, useChipDrag } from "@renderer/features/calendar/drag";
 import { allDayTimes, daySpan, DayBar, dayColumnAt, layoutDayBars } from "@renderer/lib/allDay";
 import { addDays, browserTimeZone, formatTime, shiftDays } from "@renderer/lib/time";
 import { describeRrule } from "@renderer/lib/rrule";
@@ -40,11 +41,6 @@ type AllDayChipProps = {
 function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps): React.JSX.Element {
     const event = bar.item;
     const chipRef = useRef<HTMLDivElement>(null);
-    const rowRectRef = useRef<DOMRect | null>(null);
-    const pressRef = useRef({ x: 0, y: 0, column: 0 });
-    // Set when a real drag ends, so the click after the mouseup doesn't open the popover.
-    const suppressClickRef = useRef(false);
-    const [dragging, setDragging] = useState(false);
     // Days the bar is dragged (live) or dropped (waiting on the scope prompt) by.
     const [shift, setShift] = useState(0);
     const { isOccurrence, popoverOpen, openPopover, requestUpdate, overlays } = useEventEditor(event, linkedTasks, () =>
@@ -67,49 +63,24 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
         ["--chip-background" as string]: categoryColor(event.category),
     };
 
-    function onMouseDown(e: React.MouseEvent): void {
-        const parent = chipRef.current?.offsetParent;
-        if (e.button !== 0 || !parent) return;
-        // Stays clear of the row's drag-to-create.
-        e.stopPropagation();
-        e.preventDefault();
-        suppressClickRef.current = false;
-        const rect = parent.getBoundingClientRect();
-        rowRectRef.current = rect;
-        pressRef.current = { x: e.clientX, y: e.clientY, column: dayColumnAt(e.clientX, rect, dayCount) };
-        setDragging(true);
-    }
+    // Whole columns the pointer is from the press.
+    const daysMoved = (e: MouseEvent, press: ChipPress<never>): number =>
+        dayColumnAt(e.clientX, press.parent, dayCount) - dayColumnAt(press.x, press.parent, dayCount);
 
-    const onDragMove = useEffectEvent((e: MouseEvent) => {
-        const rect = rowRectRef.current;
-        if (rect) setShift(dayColumnAt(e.clientX, rect, dayCount) - pressRef.current.column);
+    const drag = useChipDrag(chipRef, {
+        onMove: (e, press) => setShift(daysMoved(e, press)),
+        onDrop: (e, press) => {
+            const days = daysMoved(e, press);
+            if (days === 0) {
+                setShift(0);
+                return;
+            }
+            const { start_at, end_at } = shiftedTimes(event, days);
+            // Occurrences keep the shifted preview until the scope prompt settles.
+            if (!isOccurrence) setShift(0);
+            requestUpdate(timesUpdate(event, start_at, end_at, event.all_day === true));
+        },
     });
-
-    const onDragEnd = useEffectEvent((e: MouseEvent) => {
-        setDragging(false);
-        const rect = rowRectRef.current;
-        const moved = Math.hypot(e.clientX - pressRef.current.x, e.clientY - pressRef.current.y) > DRAG_THRESHOLD;
-        const days = rect ? dayColumnAt(e.clientX, rect, dayCount) - pressRef.current.column : 0;
-        if (moved) suppressClickRef.current = true;
-        if (!moved || days === 0) {
-            setShift(0);
-            return;
-        }
-        const { start_at, end_at } = shiftedTimes(event, days);
-        // Occurrences keep the shifted preview until the scope prompt settles.
-        if (!isOccurrence) setShift(0);
-        requestUpdate(timesUpdate(event, start_at, end_at, event.all_day === true));
-    });
-
-    useEffect(() => {
-        if (!dragging) return;
-        window.addEventListener("mousemove", onDragMove);
-        window.addEventListener("mouseup", onDragEnd);
-        return () => {
-            window.removeEventListener("mousemove", onDragMove);
-            window.removeEventListener("mouseup", onDragEnd);
-        };
-    }, [dragging]);
 
     function openFromChip(): void {
         const rect = chipRef.current?.getBoundingClientRect();
@@ -120,7 +91,7 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
         "all-day-chip" +
         (shown?.clippedStart ? " all-day-chip-clipped-start" : "") +
         (shown?.clippedEnd ? " all-day-chip-clipped-end" : "") +
-        (dragging ? " all-day-chip-dragging" : "");
+        (drag.dragging ? " all-day-chip-dragging" : "");
 
     return (
         <>
@@ -131,12 +102,14 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
                 tabIndex={0}
                 aria-expanded={popoverOpen}
                 style={style}
-                onMouseDown={onMouseDown}
+                onMouseDown={(e) => {
+                    // Stays clear of the row's drag-to-create.
+                    if (!drag.onMouseDown(e)) return;
+                    e.stopPropagation();
+                    e.preventDefault();
+                }}
                 onClick={() => {
-                    if (suppressClickRef.current) {
-                        suppressClickRef.current = false;
-                        return;
-                    }
+                    if (drag.swallowsClick()) return;
                     openFromChip();
                 }}
                 onKeyDown={(e) => {

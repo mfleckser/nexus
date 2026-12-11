@@ -423,6 +423,11 @@
     cursor: ns-resize;
 }
 
+/* Above later chips and task pins (taskPin.css) it is dragged over. */
+.event-chip-dragging {
+    z-index: 3;
+}
+
 .event-chip-title {
     display: flex;
     align-items: center;

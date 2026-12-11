@@ -27,11 +27,10 @@ import {
 } from "@renderer/lib/time";
 import { layoutDaysWithMarkers, overlapsRange } from "@renderer/lib/eventLayout";
 import { roundUpToQuarterHour, tasksByEventId, tasksForEvent } from "@renderer/lib/timeBlocks";
-import { allDayTimes, dayColumnAt, layoutDayBars } from "@renderer/lib/allDay";
+import { allDayTimes, layoutDayBars } from "@renderer/lib/allDay";
 import {
     ALL_DAY_ROW_PX,
     DEFAULT_EVENT_MINUTES,
-    DRAG_THRESHOLD,
     EVENT_HEADER_PX,
     POPOVER_GAP,
     PX_PER_HOUR,
@@ -39,7 +38,9 @@ import {
     SLOT_MINUTES,
     TASK_PIN_HEIGHT,
 } from "@renderer/features/calendar/constants";
+import { clamp, clampedDayColumn, pastDragThreshold } from "@renderer/features/calendar/drag";
 import { isDismissableOpen } from "@renderer/hooks/useDismiss";
+import useWindowDrag from "@renderer/hooks/useWindowDrag";
 
 const BUFFER_DAYS = 7;
 // Space (px) below the all-day row's bars: room to click and create.
@@ -65,8 +66,7 @@ type CreateDrag = {
     pointerSlot: number;
     // Pointer travel past DRAG_THRESHOLD; a plain click creates a default-length event.
     moved: boolean;
-    pressX: number;
-    pressY: number;
+    press: { x: number; y: number };
 };
 
 // The slot range a drag covers, inclusive of both ends, in either direction.
@@ -250,7 +250,7 @@ function Calendar(): React.JSX.Element {
     const slotAt = (clientY: number): number => {
         const rect = overlayRef.current?.getBoundingClientRect();
         if (!rect) return 0;
-        return Math.min(SLOTS_PER_DAY - 1, Math.max(0, Math.floor((clientY - rect.top) / PX_PER_MIN / SLOT_MINUTES)));
+        return clamp(Math.floor((clientY - rect.top) / PX_PER_MIN / SLOT_MINUTES), 0, SLOTS_PER_DAY - 1);
     };
 
     const handleSlotMouseDown = (day: number) => (e: React.MouseEvent<HTMLDivElement>) => {
@@ -264,25 +264,22 @@ function Calendar(): React.JSX.Element {
             anchorSlot: slot,
             pointerSlot: slot,
             moved: false,
-            pressX: e.clientX,
-            pressY: e.clientY,
+            press: { x: e.clientX, y: e.clientY },
         });
     };
 
-    const onCreateDragMove = useEffectEvent((e: MouseEvent) => {
+    function onCreateDragMove(e: MouseEvent): void {
         setCreateDrag(
             (prev) =>
                 prev && {
                     ...prev,
                     pointerSlot: slotAt(e.clientY),
-                    moved: prev.moved || Math.hypot(e.clientX - prev.pressX, e.clientY - prev.pressY) > DRAG_THRESHOLD,
+                    moved: prev.moved || pastDragThreshold(prev.press, e),
                 },
         );
-    });
+    }
 
-    // Window-level, so releasing anywhere (over a chip, outside the grid or
-    // the window) finishes the drag.
-    const onCreateDragEnd = useEffectEvent(() => {
+    function onCreateDragEnd(): void {
         const drag = createDrag;
         setCreateDrag(null);
         const rect = overlayRef.current?.getBoundingClientRect();
@@ -299,24 +296,14 @@ function Calendar(): React.JSX.Element {
             },
             addMinutes(start, duration),
         );
-    });
+    }
 
-    const dragActive = createDrag !== null;
-    useEffect(() => {
-        if (!dragActive) return;
-        window.addEventListener("mousemove", onCreateDragMove);
-        window.addEventListener("mouseup", onCreateDragEnd);
-        return () => {
-            window.removeEventListener("mousemove", onCreateDragMove);
-            window.removeEventListener("mouseup", onCreateDragEnd);
-        };
-    }, [dragActive]);
+    useWindowDrag(createDrag !== null, onCreateDragMove, onCreateDragEnd);
 
     // Day column of the all-day row under clientX, clamped to the row.
     const allDayColumnAt = (clientX: number): number => {
         const rect = allDayRef.current?.getBoundingClientRect();
-        if (!rect) return 0;
-        return Math.min(dayCount - 1, Math.max(0, dayColumnAt(clientX, rect, dayCount)));
+        return rect ? clampedDayColumn(clientX, rect, dayCount) : 0;
     };
 
     const handleAllDayMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
@@ -327,12 +314,12 @@ function Calendar(): React.JSX.Element {
         setAllDayDrag({ anchorDay: day, pointerDay: day });
     };
 
-    const onAllDayDragMove = useEffectEvent((e: MouseEvent) => {
+    function onAllDayDragMove(e: MouseEvent): void {
         setAllDayDrag((prev) => prev && { ...prev, pointerDay: allDayColumnAt(e.clientX) });
-    });
+    }
 
     // A click makes a one-day event; a drag spans the days it crossed.
-    const onAllDayDragEnd = useEffectEvent(() => {
+    function onAllDayDragEnd(): void {
         const drag = allDayDrag;
         setAllDayDrag(null);
         const rect = allDayRef.current?.getBoundingClientRect();
@@ -350,18 +337,9 @@ function Calendar(): React.JSX.Element {
             end_at,
             true,
         );
-    });
+    }
 
-    const allDayDragActive = allDayDrag !== null;
-    useEffect(() => {
-        if (!allDayDragActive) return;
-        window.addEventListener("mousemove", onAllDayDragMove);
-        window.addEventListener("mouseup", onAllDayDragEnd);
-        return () => {
-            window.removeEventListener("mousemove", onAllDayDragMove);
-            window.removeEventListener("mouseup", onAllDayDragEnd);
-        };
-    }, [allDayDragActive]);
+    useWindowDrag(allDayDrag !== null, onAllDayDragMove, onAllDayDragEnd);
 
     const handleNewEventButton = (e: React.MouseEvent<HTMLButtonElement>) => {
         const rect = e.currentTarget.getBoundingClientRect();

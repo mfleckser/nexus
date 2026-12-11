@@ -1,16 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CircleCheck, Repeat } from "lucide-react";
 import { EventUpdate } from "@renderer/features/calendar/events.api";
 import { CalendarEvent, NewEventDraft, Task } from "@renderer/types";
 import useEventEditor from "@renderer/features/calendar/useEventEditor";
 import { categoryColor } from "@renderer/features/calendar/categories";
-import {
-    DRAG_THRESHOLD,
-    EVENT_HEADER_PX,
-    MIN_EVENT_MINUTES,
-    PX_PER_MIN,
-    SLOT_MINUTES,
-} from "@renderer/features/calendar/constants";
+import { EVENT_HEADER_PX, MIN_EVENT_MINUTES, PX_PER_MIN, SLOT_MINUTES } from "@renderer/features/calendar/constants";
 import {
     addDays,
     atMinutes,
@@ -22,9 +16,7 @@ import {
 } from "@renderer/lib/time";
 import { describeRrule } from "@renderer/lib/rrule";
 import { DaySegment, daySegment } from "@renderer/lib/eventLayout";
-
-const snap = (minutes: number): number => SLOT_MINUTES * Math.round(minutes / SLOT_MINUTES);
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+import { ChipPress, clamp, clampedDayColumn, snapTo, useChipDrag } from "@renderer/features/calendar/drag";
 
 type ChipBox = { dayIndex: number; startMin: number; endMin: number };
 
@@ -56,15 +48,8 @@ type EventChipProps = {
 function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JSX.Element {
     const event = segment.item;
     const chipRef = useRef<HTMLDivElement>(null);
-    const parentRectRef = useRef<DOMRect | null>(null);
-    const grabOffsetRef = useRef({ x: 0, y: 0 });
-    const pressPosRef = useRef({ x: 0, y: 0 });
-    // Set when a real drag/resize ends, so the click that follows the mouseup
-    // doesn't also open the edit popover.
-    const suppressClickRef = useRef(false);
-    const [dragging, setDragging] = useState(false);
+    // Position in the grid (px) while the chip is dragged.
     const [dragPos, setDragPos] = useState<{ left: number; top: number } | null>(null);
-    const [resizing, setResizing] = useState(false);
     // Snapped end (minutes into this segment's day) while resizing.
     const [resizeEndMin, setResizeEndMin] = useState<number | null>(null);
     // Dropped/resized times of a recurring occurrence, shown while the scope
@@ -93,8 +78,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
     const shownEnd = preview?.end ?? (resizeEndMin !== null ? atMinutes(segment.dayStart, resizeEndMin) : event.end_at);
 
     const style = chipStyle(box, segment.column, segment.columns, dayCount, categoryColor(event.category));
-    if (dragging && dragPos)
-        Object.assign(style, { left: dragPos.left, top: dragPos.top, width: `${100 / dayCount}%` });
+    if (dragPos) Object.assign(style, { left: dragPos.left, top: dragPos.top, width: `${100 / dayCount}%` });
 
     // Task names worth a line of their own: not just the event's title again
     // (a time block is titled after its task by default).
@@ -125,101 +109,35 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
         if (rect) openPopover(rect);
     }
 
-    function movedPastThreshold(e: MouseEvent): boolean {
-        return Math.hypot(e.clientX - pressPosRef.current.x, e.clientY - pressPosRef.current.y) > DRAG_THRESHOLD;
-    }
-
-    // Records the press and the grid's rect; false if the chip isn't mounted.
-    function beginPress(e: React.MouseEvent): boolean {
-        const chip = chipRef.current;
-        if (!chip) return false;
-        suppressClickRef.current = false;
-        pressPosRef.current = { x: e.clientX, y: e.clientY };
-        const parent = chip.offsetParent as HTMLElement | null;
-        parentRectRef.current = parent ? parent.getBoundingClientRect() : null;
-        return true;
-    }
-
-    function onMouseDown(e: React.MouseEvent): void {
-        if (e.button !== 0 || !beginPress(e)) return;
-        const chipRect = chipRef.current!.getBoundingClientRect();
-        const parentRect = parentRectRef.current;
-        grabOffsetRef.current = {
-            x: e.clientX - chipRect.left,
-            y: e.clientY - chipRect.top,
-        };
-        setDragPos({
-            left: chipRect.left - (parentRect?.left ?? 0),
-            top: chipRect.top - (parentRect?.top ?? 0),
-        });
-        setDragging(true);
-    }
-
-    const onDragMove = useEffectEvent((e: MouseEvent) => {
-        const parentRect = parentRectRef.current;
-        if (!parentRect) return;
-        setDragPos({
-            left: e.clientX - parentRect.left - grabOffsetRef.current.x,
-            top: e.clientY - parentRect.top - grabOffsetRef.current.y,
-        });
-    });
-
-    const onDragEnd = useEffectEvent((e: MouseEvent) => {
-        setDragging(false);
-        setDragPos(null);
-        const parentRect = parentRectRef.current;
-        if (!parentRect || !movedPastThreshold(e)) return;
-        suppressClickRef.current = true;
-
-        const newDayIdx = clamp(
-            Math.floor((dayCount * (e.clientX - parentRect.left)) / parentRect.width),
-            0,
-            dayCount - 1,
-        );
-        const dayDelta = newDayIdx - segment.dayIndex;
-        const droppedTopMin = (e.clientY - parentRect.top - grabOffsetRef.current.y) / PX_PER_MIN;
+    // Where a move released at `e` puts the event.
+    function movedTimes(e: MouseEvent, press: ChipPress<"move" | "resize">): { start: Date; end: Date } {
+        const dayDelta = clampedDayColumn(e.clientX, press.parent, dayCount) - segment.dayIndex;
+        const droppedTopMin = (e.clientY - press.parent.top - press.grab.y) / PX_PER_MIN;
         let start: Date;
         if (singleDay) {
             // Snap the start onto the grid, keeping the event inside the
             // target day (dropping above/below the grid would otherwise roll
             // into the neighbouring day).
-            const startMin = clamp(snap(droppedTopMin), 0, Math.max(0, MINUTES_PER_DAY - eventMinutes));
+            const startMin = clamp(snapTo(droppedTopMin, SLOT_MINUTES), 0, Math.max(0, MINUTES_PER_DAY - eventMinutes));
             start = atMinutes(addDays(segment.dayStart, dayDelta), startMin);
         } else {
             // A slice of a multi-day event: shift the whole event by however
             // far this slice moved.
             start = shiftDays(event.start_at, dayDelta);
-            start.setMinutes(start.getMinutes() + snap(droppedTopMin - segment.startMin));
+            start.setMinutes(start.getMinutes() + snapTo(droppedTopMin - segment.startMin, SLOT_MINUTES));
         }
         // Move the end by the same wall-clock shift as the start, so the local
         // end time survives a DST change between the old and new dates.
         const end = shiftDays(event.end_at, calendarDaysBetween(event.start_at, start));
         end.setMinutes(end.getMinutes() + minutesIntoDay(start) - minutesIntoDay(event.start_at));
-        commitTimes(start, end);
-    });
-
-    useEffect(() => {
-        if (!dragging) return;
-        window.addEventListener("mousemove", onDragMove);
-        window.addEventListener("mouseup", onDragEnd);
-        return () => {
-            window.removeEventListener("mousemove", onDragMove);
-            window.removeEventListener("mouseup", onDragEnd);
-        };
-    }, [dragging]);
-
-    // Only the slice holding the event's real end gets a resize handle.
-    function resizeMouseDown(e: React.MouseEvent): void {
-        e.stopPropagation();
-        if (e.button !== 0 || !beginPress(e)) return;
-        setResizing(true);
+        return { start, end };
     }
 
     // New end (minutes into this slice's day) for the pointer's y, snapped,
     // at least MIN_EVENT_MINUTES after the event's start and within the day.
     function resizedEndMin(clientY: number, parentRect: DOMRect): number {
         const pointerMin = (clientY - parentRect.top) / PX_PER_MIN;
-        const endMin = segment.startMin + snap(pointerMin - segment.startMin);
+        const endMin = segment.startMin + snapTo(pointerMin - segment.startMin, SLOT_MINUTES);
         let minEnd = segment.startMin + MIN_EVENT_MINUTES;
         if (segment.clippedStart) {
             // The event began on an earlier day: keep at least one slot here,
@@ -230,43 +148,40 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
         return clamp(endMin, Math.min(minEnd, MINUTES_PER_DAY), MINUTES_PER_DAY);
     }
 
-    const onResizeMove = useEffectEvent((e: MouseEvent) => {
-        if (parentRectRef.current) setResizeEndMin(resizedEndMin(e.clientY, parentRectRef.current));
+    // Dragging the chip moves the event; dragging its bottom edge (only on the
+    // slice holding the event's real end) resizes it.
+    const drag = useChipDrag<"move" | "resize">(chipRef, {
+        onMove: (e, press) => {
+            if (press.kind === "resize") setResizeEndMin(resizedEndMin(e.clientY, press.parent));
+            else
+                setDragPos({
+                    left: e.clientX - press.parent.left - press.grab.x,
+                    top: e.clientY - press.parent.top - press.grab.y,
+                });
+        },
+        onDrop: (e, press) => {
+            setDragPos(null);
+            setResizeEndMin(null);
+            if (press.kind === "resize") {
+                commitTimes(event.start_at, atMinutes(segment.dayStart, resizedEndMin(e.clientY, press.parent)));
+            } else {
+                const { start, end } = movedTimes(e, press);
+                commitTimes(start, end);
+            }
+        },
     });
-
-    const onResizeEnd = useEffectEvent((e: MouseEvent) => {
-        setResizing(false);
-        setResizeEndMin(null);
-        const parentRect = parentRectRef.current;
-        if (!parentRect || !movedPastThreshold(e)) return;
-        suppressClickRef.current = true;
-        commitTimes(event.start_at, atMinutes(segment.dayStart, resizedEndMin(e.clientY, parentRect)));
-    });
-
-    useEffect(() => {
-        if (!resizing) return;
-        window.addEventListener("mousemove", onResizeMove);
-        window.addEventListener("mouseup", onResizeEnd);
-        return () => {
-            window.removeEventListener("mousemove", onResizeMove);
-            window.removeEventListener("mouseup", onResizeEnd);
-        };
-    }, [resizing]);
 
     return (
         <div>
             <div
                 ref={chipRef}
-                className={`event-chip${resizing ? " event-chip-adjusting" : ""}${compact ? " event-chip-compact" : ""}`}
+                className={`event-chip${resizeEndMin !== null ? " event-chip-adjusting" : ""}${dragPos ? " event-chip-dragging" : ""}${compact ? " event-chip-compact" : ""}`}
                 role="button"
                 tabIndex={0}
                 aria-expanded={popoverOpen}
-                onMouseDown={onMouseDown}
+                onMouseDown={(e) => drag.onMouseDown(e, "move")}
                 onClick={() => {
-                    if (suppressClickRef.current) {
-                        suppressClickRef.current = false;
-                        return;
-                    }
+                    if (drag.swallowsClick()) return;
                     openFromChip();
                 }}
                 onKeyDown={(e) => {
@@ -296,7 +211,13 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
                     <div className={`event-chip-task${allTasksDone ? " done" : ""}`}>{taskLine}</div>
                 )}
                 {!segment.clippedEnd && (
-                    <div className="event-chip-duration-adjuster" onMouseDown={resizeMouseDown}></div>
+                    <div
+                        className="event-chip-duration-adjuster"
+                        onMouseDown={(e) => {
+                            e.stopPropagation();
+                            drag.onMouseDown(e, "resize");
+                        }}
+                    ></div>
                 )}
             </div>
             {overlays}
