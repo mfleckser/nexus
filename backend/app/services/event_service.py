@@ -79,7 +79,7 @@ def _load_events(start: str, end: str):
 
     events = []
     for m in masters:
-        excluded = overridden.get(m["id"], set()) | {parse_instant(x) for x in m["exdates"] or []}
+        excluded = overridden.get(m["id"], set()) | set(_exdates(m))
         occurrences = rr.expand(
             m["rrule"],
             parse_instant(m["start_at"]),
@@ -145,7 +145,6 @@ def _check_all_day(all_day, start: datetime, end: datetime, tz: str):
 def _series_fields(body: str, start: datetime, end: datetime, tz: str) -> dict:
     """Master columns for a series. start/end snap to the rule's first
     occurrence so the master always sits on its first occurrence."""
-    _check_order(start, end)
     body = rr.normalize_rrule(body, start, tz)
     first = rr.first_occurrence(body, start, tz)
     first_end = rr.occurrence_end(first, start, end, tz)
@@ -193,55 +192,43 @@ def create_event(data: dict):
     v.require(data, "title", "start_at", "end_at")
     _validate(data)
     start, end = parse_instant(data["start_at"]), parse_instant(data["end_at"])
+    tz = data.get("timezone") or "UTC"
     _check_order(start, end)
-    _check_all_day(data.get("all_day"), start, end, data.get("timezone") or "UTC")
+    _check_all_day(data.get("all_day"), start, end, tz)
 
     # timezone is omitted (-> column default UTC) when the client didn't send one.
     row = v.pick(data, EVENT_FIELDS)
-
     if data.get("rrule"):
-        row.update(
-            _series_fields(
-                data["rrule"],
-                parse_instant(data["start_at"]),
-                parse_instant(data["end_at"]),
-                data.get("timezone") or "UTC",
-            )
-        )
+        row.update(_series_fields(data["rrule"], start, end, tz))
 
-    res = supabase.table("events").insert(row).execute()
-
-    return res.data[0]
+    return supabase.table("events").insert(row).execute().data[0]
 
 
 @invalidates_events
 def update_event(event_id: str, data: dict):
+    """Edit a plain event (or an override row) in place. On a series master
+    it is an "all" edit of the first occurrence (a master's times are its)."""
     _validate(data)
     updates = v.pick(data, EVENT_FIELDS)
+    row = _get_event(event_id)
     if not updates and "rrule" not in data:
-        return _get_event(event_id)
+        return row
+    if row["rrule"]:
+        return _update_all(row, parse_instant(row["start_at"]), None, _overrides(event_id), data)
 
-    # rrule / time changes need the current row to validate and to (re)compute
-    # series columns.
     if any(f in data for f in ("rrule", *ALL_DAY_INPUTS)):
-        row = _get_event(event_id)
-        if row["rrule"]:
-            # A master's times are its first occurrence's: same as an "all" edit there.
-            return _update_all(row, parse_instant(row["start_at"]), None, _overrides(event_id), data)
         start = parse_instant(updates.get("start_at") or row["start_at"])
         end = parse_instant(updates.get("end_at") or row["end_at"])
+        tz = updates.get("timezone") or row["timezone"]
         _check_order(start, end)
-        _check_all_day(updates.get("all_day", row["all_day"]), start, end, updates.get("timezone") or row["timezone"])
-
-        body = (data.get("rrule") or None) if "rrule" in data else row["rrule"]
-        if body and row["recurring_event_id"]:
-            raise ValidationError("an occurrence override cannot have its own rrule")
-        if body:
-            updates.update(_series_fields(body, start, end, updates.get("timezone") or row["timezone"]))
-
-    res = supabase.table("events").update(updates).eq("id", event_id).execute()
-
-    return first_row(res.data, f"event {event_id}")
+        _check_all_day(updates.get("all_day", row["all_day"]), start, end, tz)
+        if data.get("rrule"):
+            if row["recurring_event_id"]:
+                raise ValidationError("an occurrence override cannot have its own rrule")
+            updates.update(_series_fields(data["rrule"], start, end, tz))
+    if not updates:
+        return row  # e.g. rrule: null on an event that doesn't repeat
+    return first_row(supabase.table("events").update(updates).eq("id", event_id).execute().data, f"event {event_id}")
 
 
 @invalidates_events
@@ -253,8 +240,7 @@ def delete_event(event_id: str):
         # show it again. Returns the deleted override row.
         _cancel_occurrence(_get_event(row["recurring_event_id"]), parse_instant(row["original_start_at"]))
         return row
-    res = supabase.table("events").delete().eq("id", event_id).execute()
-    return first_row(res.data, f"event {event_id}")
+    return _delete_row(event_id)
 
 
 # ---- recurring occurrences -----------------------------------------------
@@ -278,8 +264,8 @@ def _overrides(master_id: str) -> list:
     return supabase.table("events").select("*").eq("recurring_event_id", master_id).execute().data
 
 
-def _delete_master(master_id: str) -> dict:
-    return first_row(supabase.table("events").delete().eq("id", master_id).execute().data, f"event {master_id}")
+def _delete_row(event_id: str) -> dict:
+    return first_row(supabase.table("events").delete().eq("id", event_id).execute().data, f"event {event_id}")
 
 
 # ---- atomic multi-row writes ---------------------------------------------
@@ -345,8 +331,7 @@ def _holds_day(series: dict, day) -> bool:
     start, end = parse_instant(series["start_at"]), parse_instant(series["end_at"])
     if not series.get("rrule"):
         return lo <= start < hi
-    excluded = [parse_instant(x) for x in series.get("exdates") or []]
-    return any(occ >= lo for occ, _ in rr.expand(series["rrule"], start, end, tz, lo, hi, excluded))
+    return any(occ >= lo for occ, _ in rr.expand(series["rrule"], start, end, tz, lo, hi, _exdates(series)))
 
 
 def _drop_overrides(overrides: list, day_of, target_id: str, target: dict, sweep: dict = None) -> list:
@@ -768,7 +753,7 @@ def delete_occurrence(master_id: str, original_start: datetime, scope: str):
     _check_scope(scope)
     master = _get_master(master_id, original_start)
     if scope == "all" or (scope == "following" and original_start == parse_instant(master["start_at"])):
-        return _delete_master(master_id)
+        return _delete_row(master_id)
 
     if scope == "this":
         return _cancel_occurrence(master, original_start)

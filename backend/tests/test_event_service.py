@@ -257,11 +257,11 @@ class EventServiceTest(AppTestCase):
         self.assertEqual((res.get_json()["rrule"], res.get_json()["exdates"]), (None, []))
         self.assertEqual(len(self.db.rows), 1)
 
-    def test_plain_put_on_master_title_only_keeps_exceptions(self):
+    def test_plain_put_on_master_title_only_is_an_all_edit(self):
         m = self._moved_override_series()
-        self.client.put(f"/api/events/{m['id']}", json={"title": "Renamed"})
+        self.request("PUT", f"/api/events/{m['id']}", {"title": "Renamed"})
         self.assertEqual(self.row(m["id"])["exdates"], ["2026-10-21T16:00:00+00:00"])
-        self.assertEqual(len(self.db.rows), 2)
+        self.assertEqual([r["title"] for r in self.db.rows], ["Renamed", "Renamed"])
 
     # -- fix 5: series with nothing left are deleted --
 
@@ -479,9 +479,9 @@ class EventServiceTest(AppTestCase):
 
     def test_update_without_known_fields_returns_current_row(self):
         plain = self.create(start_at="2026-10-01T16:00:00Z", end_at="2026-10-01T17:00:00Z")
-        res = self.client.put(f"/api/events/{plain['id']}", json={"bogus": True})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json(), plain)
+        for body in ({"bogus": True}, {"rrule": None}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("PUT", f"/api/events/{plain['id']}", body), plain)
 
     # -- B6: a "following" split that leaves the old series empty deletes it --
 
