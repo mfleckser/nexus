@@ -7,7 +7,7 @@ import { useProjects } from "@renderer/features/projects/useProjects";
 import { useEvents } from "@renderer/features/calendar/useEvents";
 import TaskForm from "@renderer/components/TaskForm";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
-import { formatDueDisplay, toDatetimeLocal } from "@renderer/lib/time";
+import { formatDueDisplay } from "@renderer/lib/time";
 import { timeBlockSummary } from "@renderer/lib/timeBlocks";
 import useDismiss from "@renderer/hooks/useDismiss";
 import usePopoverPosition, { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
@@ -71,13 +71,9 @@ function TaskPopover({
             {editing ? (
                 <TaskForm
                     submitLabel="Save"
-                    initialTitle={task.title}
-                    initialDescription={task.description ?? ""}
-                    initialDueAt={toDatetimeLocal(task.due_at)}
-                    onSubmit={(v) => {
-                        updateTask(task.id, { title: v.title, description: v.description, due_at: v.dueAt }).catch(
-                            (err) => reportError("Couldn't save task", err),
-                        );
+                    task={task}
+                    onSubmit={(values) => {
+                        updateTask(task.id, values).catch((err) => reportError("Couldn't save task", err));
                         setEditing(false);
                     }}
                     onCancel={() => setEditing(false)}

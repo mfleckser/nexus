@@ -11,7 +11,6 @@ import { discardedNotes, unsavedNotes } from "./notesDrafts";
 import { useProjects } from "../useProjects";
 import useReportError from "@renderer/hooks/useReportError";
 import useDragAutoScroll from "@renderer/hooks/useDragAutoScroll";
-import { toDatetimeLocal } from "@renderer/lib/time";
 import { TASK_STATUS_LABELS, compareCompleted, fitCount } from "@renderer/lib/kanban";
 
 const STATUSES: { key: TaskStatus; label: string }[] = (["todo", "active", "blocked", "complete"] as const).map(
@@ -259,14 +258,12 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                         <div className="kb-task-form-wrapper">
                                             <TaskForm
                                                 submitLabel="Add"
-                                                onSubmit={({ title, description, dueAt }) => {
-                                                    addTask(
-                                                        title,
-                                                        description,
-                                                        dueAt,
-                                                        project.id,
-                                                        row.featureId ?? undefined,
-                                                    ).catch((err) => reportError("Couldn't add task", err));
+                                                onSubmit={(values) => {
+                                                    addTask({
+                                                        ...values,
+                                                        project_id: project.id,
+                                                        feature_id: row.featureId,
+                                                    }).catch((err) => reportError("Couldn't add task", err));
                                                     setFormRow(null);
                                                 }}
                                                 onCancel={() => {
@@ -360,15 +357,9 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                                     >
                                                         <TaskForm
                                                             submitLabel="Save"
-                                                            initialTitle={t.title}
-                                                            initialDescription={t.description ?? ""}
-                                                            initialDueAt={toDatetimeLocal(t.due_at)}
-                                                            onSubmit={({ title, description, dueAt }) => {
-                                                                updateTask(t.id, {
-                                                                    title,
-                                                                    description,
-                                                                    due_at: dueAt,
-                                                                }).catch((err) =>
+                                                            task={t}
+                                                            onSubmit={(values) => {
+                                                                updateTask(t.id, values).catch((err) =>
                                                                     reportError("Couldn't save task", err),
                                                                 );
                                                                 setEditingTaskId(null);

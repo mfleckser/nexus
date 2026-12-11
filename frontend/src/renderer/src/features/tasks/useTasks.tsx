@@ -1,33 +1,15 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
 import * as tasksApi from "@renderer/features/tasks/tasks.api";
-import { Task, TaskStatus } from "@renderer/types";
+import { Task } from "@renderer/types";
 import useNow from "@renderer/hooks/useNow";
 import useReportError from "@renderer/hooks/useReportError";
 import { sameSet } from "@renderer/lib/collections";
 
-// What callers may pass to updateTask: forms hand over due dates as
-// datetime-local strings ("2026-09-30T10:00", no offset).
-export type TaskChanges = Partial<{
-    title: string;
-    description: string | null;
-    due_at: Date | string | null;
-    status: TaskStatus;
-    project_id: string | null;
-    feature_id: string | null;
-    event_id: string | null;
-}>;
-
 type TasksContextValue = {
     tasks: Task[];
-    addTask: (
-        title: string,
-        description: string | null,
-        due_at: string | null,
-        project_id?: string,
-        feature_id?: string,
-    ) => Promise<void>;
+    addTask: (data: tasksApi.NewTask) => Promise<void>;
     // Optimistic; rolls back and rethrows on failure.
-    updateTask: (id: string, changes: TaskChanges) => Promise<void>;
+    updateTask: (id: string, data: tasksApi.TaskUpdate) => Promise<void>;
     deleteTask: (id: string) => Promise<void>;
     // Refetch now, e.g. after an event delete cleared tasks' event_id server-side.
     refreshTasks: () => Promise<void>;
@@ -78,29 +60,15 @@ export function TasksProvider({ children }: { children: ReactNode }) {
     }, [now, refresh, reportError]);
 
     const addTask = useCallback(
-        async (
-            title: string,
-            description: string | null,
-            due_at: string | null,
-            project_id?: string,
-            feature_id?: string,
-        ) => {
-            const dueDate = due_at ? new Date(due_at) : null;
-            await tasksApi.addTask(title, description, dueDate, project_id, feature_id);
+        async (data: tasksApi.NewTask) => {
+            await tasksApi.addTask(data);
             await refresh();
         },
         [refresh],
     );
 
     const updateTask = useCallback(
-        async (id: string, changes: TaskChanges) => {
-            // Parse datetime-local strings as local time so state holds a Date and
-            // the server gets a UTC instant instead of reading the bare string as UTC.
-            const { due_at, ...rest } = changes;
-            const data: tasksApi.TaskUpdate =
-                due_at === undefined
-                    ? rest
-                    : { ...rest, due_at: typeof due_at === "string" ? new Date(due_at) : due_at };
+        async (id: string, data: tasksApi.TaskUpdate) => {
             const before = tasksRef.current.find((t) => t.id === id);
             fetchSeqRef.current++;
             setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...data, ...completionStamp(t, data) } : t)));

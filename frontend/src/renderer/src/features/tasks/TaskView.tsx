@@ -11,16 +11,17 @@ import { Link } from "react-router-dom";
 import { Task, TaskStatus } from "@renderer/types";
 import useNow from "@renderer/hooks/useNow";
 import TaskForm from "@renderer/components/TaskForm";
-import { calendarDaysBetween, formatDueDisplay, toDatetimeLocal } from "@renderer/lib/time";
+import { calendarDaysBetween, formatDueDisplay } from "@renderer/lib/time";
 import { timeBlockSummary } from "@renderer/lib/timeBlocks";
 import useReportError from "@renderer/hooks/useReportError";
+import { TaskUpdate } from "@renderer/features/tasks/tasks.api";
 
 type TaskRowProps = {
     task: Task;
     expanded: boolean;
     onToggle: () => void;
     onStatusChange: (status: TaskStatus) => void;
-    onSave: (data: { title: string; description: string | null; due_at: string | null }) => void;
+    onSave: (data: TaskUpdate) => void;
     onDelete: () => void;
 };
 
@@ -117,11 +118,9 @@ function TaskRowContents({
             {editing ? (
                 <TaskForm
                     submitLabel="Save"
-                    initialTitle={task.title}
-                    initialDescription={task.description ?? ""}
-                    initialDueAt={toDatetimeLocal(task.due_at)}
-                    onSubmit={(v) => {
-                        onSave({ title: v.title, description: v.description, due_at: v.dueAt });
+                    task={task}
+                    onSubmit={(values) => {
+                        onSave(values);
                         setEditing(false);
                     }}
                     onCancel={() => setEditing(false)}
@@ -295,10 +294,8 @@ function TaskView(): React.JSX.Element {
                 {showForm && (
                     <TaskForm
                         submitLabel="Add"
-                        onSubmit={(v) => {
-                            addTask(v.title, v.description, v.dueAt).catch((err) =>
-                                reportError("Couldn't add task", err),
-                            );
+                        onSubmit={(values) => {
+                            addTask(values).catch((err) => reportError("Couldn't add task", err));
                             setShowForm(false);
                         }}
                         onCancel={() => setShowForm(false)}

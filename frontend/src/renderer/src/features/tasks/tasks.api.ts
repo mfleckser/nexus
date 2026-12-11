@@ -1,17 +1,13 @@
-import { Task, TaskStatus } from "@renderer/types";
+import { Task } from "@renderer/types";
 import { api, parseDate, parseNullableDate, Wire } from "@renderer/lib/api";
 
-// Fields a PUT may change.
-export type TaskUpdate = Partial<{
-    title: string;
-    description: string | null;
-    due_at: Date | null;
-    status: TaskStatus;
-    project_id: string | null;
-    feature_id: string | null;
-    // The task's time block on the calendar.
-    event_id: string | null;
-}>;
+// Fields a PUT may change (event_id: the task's time block on the calendar).
+export type TaskUpdate = Partial<
+    Pick<Task, "title" | "description" | "due_at" | "status" | "project_id" | "feature_id" | "event_id">
+>;
+
+// A POST's fields.
+export type NewTask = Pick<Task, "title" | "description" | "due_at"> & Partial<Pick<Task, "project_id" | "feature_id">>;
 
 function parseTask(t: Wire<Task>): Task {
     return {
@@ -28,20 +24,8 @@ async function getTasks(): Promise<Task[]> {
     return raw.map(parseTask);
 }
 
-function addTask(
-    title: string,
-    description: string | null,
-    due_at: Date | null,
-    project_id?: string,
-    feature_id?: string,
-): Promise<unknown> {
-    return api.post("/tasks", {
-        title: title,
-        description: description,
-        due_at: due_at,
-        project_id: project_id,
-        feature_id: feature_id,
-    });
+function addTask(data: NewTask): Promise<unknown> {
+    return api.post("/tasks", data);
 }
 
 // Resolves to the updated row.

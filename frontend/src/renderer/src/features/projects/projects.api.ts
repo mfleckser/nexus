@@ -1,15 +1,10 @@
-import { Feature, Project, ProjectStatus } from "@renderer/types";
+import { Feature, Project } from "@renderer/types";
 import { api, parseDate, parseNullableDate, Wire } from "@renderer/lib/api";
 
 // Fields a PUT may change.
-export type ProjectUpdate = Partial<{
-    title: string;
-    description: string;
-    type: string | null;
-    status: ProjectStatus | null;
-    show_tasks_in_main_view: boolean;
-    notes: string;
-}>;
+export type ProjectUpdate = Partial<
+    Pick<Project, "title" | "description" | "type" | "status" | "show_tasks_in_main_view"> & { notes: string }
+>;
 
 function parseProject(p: Wire<Project>): Project {
     return {
