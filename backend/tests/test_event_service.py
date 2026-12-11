@@ -636,7 +636,7 @@ class EventServiceTest(AppTestCase):
     def test_rpc_unknown_row_is_404(self):
         m = self.weekly_wed()
         with self.app.app_context(), self.assertRaises(es.NotFound):
-            es._apply([es._update_op("00000000-0000-0000-0000-000000000000", {"title": "x"})])
+            es._apply([{"op": "update", "id": "00000000-0000-0000-0000-000000000000", "set": {"title": "x"}}])
         self.assertEqual(len(self.db.rows), 1)
         self.assertEqual(self.row(m["id"])["title"], "Standup")
 
@@ -731,10 +731,10 @@ class EventServiceTest(AppTestCase):
         m = self.weekly_wed()
         stamp = self.row(m["id"])["updated_at"]
         with self.app.app_context():
-            es._apply([es._update_op(m["id"], {"title": "A"}, {"updated_at": stamp})])
+            es._apply([es._update_op({"id": m["id"], "updated_at": stamp}, {"title": "A"})])
             self.assertEqual(self.row(m["id"])["title"], "A")
             stale = [
-                [es._update_op(m["id"], {"title": "B"}, {"updated_at": stamp})],
+                [es._update_op({"id": m["id"], "updated_at": stamp}, {"title": "B"})],
                 [es._delete_op({"id": m["id"], "updated_at": stamp})],
                 [es._delete_op({"id": "00000000-0000-0000-0000-000000000000", "updated_at": stamp})],
             ]
@@ -1035,6 +1035,15 @@ class EventServiceTest(AppTestCase):
         # Treated as the series' own rule, so it is re-aimed and keeps its exceptions.
         self.assertEqual(master["exdates"], ["2026-10-08T16:00:00+00:00"])
         self.assertEqual(len(self.overrides(m["id"])), 2)
+
+    def test_rule_naming_the_month_is_a_new_rule(self):
+        # The 5th of every month (dateutil's reading) vs the 5th of October only.
+        m = self.create(
+            start_at="2026-10-05T16:00:00Z", end_at="2026-10-05T17:00:00Z", rrule="FREQ=YEARLY;BYMONTHDAY=5"
+        )
+        rule = "FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=5"
+        self.put_occ(m["id"], "2026-10-05T16:00:00Z", {"scope": "all", "rrule": rule})
+        self.assertEqual(self.row(m["id"])["rrule"], rule)
 
     def test_move_shifts_until_so_the_last_occurrence_stays(self):
         m = self.weekly_wed()
