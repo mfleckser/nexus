@@ -797,6 +797,24 @@ class EventServiceTest(AppTestCase):
             self.starts(start="2026-11-01T00:00:00Z", end="2026-11-15T00:00:00Z"), ["2026-11-11T16:00:00+00:00"]
         )
 
+    def test_move_keeps_exceptions_on_occurrences_in_a_dst_gap(self):
+        # Sundays 2:30 AM in Los Angeles. On spring-forward day (Mar 14 2027,
+        # Mar 12 2028) 2:30 doesn't exist: those occurrences are at 3:30 PDT.
+        m = self.create(
+            start_at="2027-03-07T10:30:00Z", end_at="2027-03-07T11:00:00Z", timezone=LA, rrule="FREQ=WEEKLY;BYDAY=SU"
+        )
+        self.delete_occ(m["id"], "2027-03-14T10:30:00Z", "this")
+        self.put_occ(m["id"], "2028-03-12T10:30:00Z", {"scope": "this", "title": "Gap"})
+        # The series an hour earlier: 1:30 AM, PST on both days.
+        self.put_occ(
+            m["id"],
+            "2027-03-07T10:30:00Z",
+            {"scope": "all", "start_at": "2027-03-07T09:30:00Z", "end_at": "2027-03-07T10:00:00Z"},
+        )
+        self.assertEqual(self.row(m["id"])["exdates"], ["2027-03-14T09:30:00+00:00"])
+        self.assertEqual([(o[0], o[3]) for o in self.overrides(m["id"])], [("2028-03-12T09:30:00+00:00", "Gap")])
+        self.assertEqual(self.starts(start="2027-03-13T00:00:00Z", end="2027-03-15T00:00:00Z"), [])
+
     def test_all_duration_change_moves_override_ends(self):
         m = self._series_with_exceptions()
         self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "all", "end_at": "2026-10-14T17:30:00Z"})

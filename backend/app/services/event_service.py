@@ -456,7 +456,7 @@ def _slot_map(old: dict, new: dict, anchor, explicit: bool, instants) -> dict:
         # Several ordinals (2TU,4TU -> 2WE,4WE) are kept as written: the shift
         # can land on another token (2nd Tue + 1 day = 3rd Wed), so pair by token.
         return rr.pair_by_token(old_rule, (new["rrule"], new_start, tz), instants, anchor[0])
-    moved = {x: rr.shift_wall(x, delta, old_tz, tz) for x in instants}
+    moved = rr.shift_occurrences(*old_rule, instants, delta, tz)
     occurring = rr.occurrences_between(new["rrule"], new_start, tz, moved.values())
     result = {x: m for x, m in moved.items() if m in occurring}
 
@@ -469,7 +469,7 @@ def _slot_map(old: dict, new: dict, anchor, explicit: bool, instants) -> dict:
         # shifts onto: that one is the slot's rightful owner.
         margin = timedelta(days=400)  # > one period (a year)
         neighbours = rr.occurrences_between(*old_rule, [min(misses) - margin, max(misses) + margin])
-        shifted = {rr.shift_wall(x, delta, old_tz, tz) for x in neighbours}
+        shifted = set(rr.shift_occurrences(*old_rule, neighbours, delta, tz).values())
         claimed = shifted & rr.occurrences_between(new["rrule"], new_start, tz, shifted)
         for x in sorted(misses):
             if x in pairs and pairs[x] not in claimed:

@@ -304,6 +304,20 @@ def shift_wall(dt: datetime, delta: timedelta, tz_name: str, to_tz: str = None) 
     return to_utc((_local_naive(dt, tz_name) + delta).replace(tzinfo=get_zone(to_tz or tz_name)))
 
 
+def shift_occurrences(body: str, start: datetime, tz_name: str, instants, delta: timedelta, to_tz: str) -> dict:
+    """{x: x moved as shift_wall moves it} for occurrences x of the series,
+    each from its wall-clock time as the series generates it. That differs
+    from the time x reads back as only in a DST gap: the series' 2:30 AM on
+    spring-forward day is an instant that reads 3:30."""
+    instants = {to_utc(x) for x in instants}
+    if not instants:
+        return {}
+    rule = build_rule(body, start, tz_name)
+    walls = {to_utc(o): o.replace(tzinfo=None) for o in rule.between(min(instants), max(instants), inc=True)}
+    zone = get_zone(to_tz)
+    return {x: to_utc(((walls.get(x) or _local_naive(x, tz_name)) + delta).replace(tzinfo=zone)) for x in instants}
+
+
 def shift_rule_days(body: str, old_anchor: datetime, new_anchor: datetime, tz_name: str, new_tz: str = None) -> str:
     """Re-aim a rule when its series moves to another local day (GCal-style):
     BYDAY weekdays shift by the day delta, BYMONTHDAY / BYMONTH values move
