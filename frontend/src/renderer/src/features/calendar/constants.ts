@@ -5,7 +5,8 @@ export const PX_PER_MIN = PX_PER_HOUR / 60;
 // Snap increment for creating, moving and resizing events.
 export const SLOT_MINUTES = 30;
 export const MIN_EVENT_MINUTES = 30;
-// Length of an event created by a plain click on the grid.
+// Length of a new timed event (a plain click on the grid, a time block), and
+// of an all-day event switched to timed.
 export const DEFAULT_EVENT_MINUTES = 60;
 
 // Gap between a chip/pin and the popover it opens.

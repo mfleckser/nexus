@@ -7,8 +7,6 @@ import { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
 import useReportError from "@renderer/hooks/useReportError";
 import { roundUpToQuarterHour } from "@renderer/lib/timeBlocks";
 
-const DEFAULT_BLOCK_MINUTES = 60;
-
 type BlockTimePopoverProps = {
     task: Task;
     anchor: PopoverAnchor;
@@ -22,13 +20,11 @@ function BlockTimePopover({ task, anchor, onClose }: BlockTimePopoverProps): Rea
     const { updateTask } = useTasks();
     const reportError = useReportError();
     const [start] = useState(() => roundUpToQuarterHour(new Date()));
-    const [end] = useState(() => new Date(start.getTime() + DEFAULT_BLOCK_MINUTES * 60000));
 
     return (
         <NewEventPopover
             anchor={anchor}
             initialStart={start}
-            initialEnd={end}
             initialTitle={task.title}
             onSave={(draft) => {
                 onClose();

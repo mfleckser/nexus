@@ -1,8 +1,9 @@
 import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
 import "./newEventPopover.css";
-import categoryData from "./categories.json";
 import { NewEventDraft } from "@renderer/types";
+import { CATEGORIES } from "@renderer/features/calendar/categories";
+import { DEFAULT_EVENT_MINUTES } from "@renderer/features/calendar/constants";
 import {
     addDays,
     addMinutes,
@@ -38,8 +39,6 @@ const DURATION_PRESETS = [30, 45, 60, 90, 120];
 const REPEAT_PRESETS: RepeatPreset[] = ["none", "daily", "weekdays", "weekly", "monthly", "yearly"];
 const FREQ_UNITS: Record<RecurrenceFreq, string> = { DAILY: "day", WEEKLY: "week", MONTHLY: "month", YEARLY: "year" };
 
-// Length of a new timed event, and of an all-day event switched to timed.
-const DEFAULT_DURATION = 60;
 // Start time given to an all-day event switched to timed.
 const DEFAULT_START_TIME = "09:00";
 
@@ -170,11 +169,11 @@ function NewEventPopover({
     // valid one while the end is mid-edit or before the start).
     const [timedInit] = useState(() => {
         if (!initialAllDay) {
-            const end = initialEnd ?? addMinutes(initialStart, DEFAULT_DURATION);
+            const end = initialEnd ?? addMinutes(initialStart, DEFAULT_EVENT_MINUTES);
             return { end, duration: minutesBetween(initialStart, end) };
         }
         const start = parseDateTimeInputs(toDateInput(initialStart), DEFAULT_START_TIME) ?? initialStart;
-        return { end: addMinutes(start, DEFAULT_DURATION), duration: DEFAULT_DURATION };
+        return { end: addMinutes(start, DEFAULT_EVENT_MINUTES), duration: DEFAULT_EVENT_MINUTES };
     });
     const [duration, setDuration] = useState(timedInit.duration);
     const [endDateStr, setEndDateStr] = useState(toDateInput(timedInit.end));
@@ -372,19 +371,17 @@ function NewEventPopover({
                         Category
                     </span>
                     <div className="nep-category-container" role="group" aria-labelledby={`${ids}-category`}>
-                        {categoryData
-                            .filter((cat) => cat.name !== "none")
-                            .map((cat) => (
-                                <button
-                                    key={cat.name}
-                                    type="button"
-                                    className={`nep-category-option${category === cat.name ? " nep-category-option-selected" : ""}`}
-                                    aria-pressed={category === cat.name}
-                                    onClick={() => setCategory(category === cat.name ? "" : cat.name)}
-                                >
-                                    {cat.name}
-                                </button>
-                            ))}
+                        {CATEGORIES.filter((cat) => cat.name !== "none").map((cat) => (
+                            <button
+                                key={cat.name}
+                                type="button"
+                                className={`nep-category-option${category === cat.name ? " nep-category-option-selected" : ""}`}
+                                aria-pressed={category === cat.name}
+                                onClick={() => setCategory(category === cat.name ? "" : cat.name)}
+                            >
+                                {cat.name}
+                            </button>
+                        ))}
                     </div>
                 </div>
 
