@@ -1,16 +1,11 @@
-import os
-import sys
 import unittest
 from datetime import UTC, datetime, timedelta
 from itertools import islice
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
-os.environ.setdefault("SUPABASE_URL", "http://localhost:1")  # importing app builds the (unused) client
-os.environ.setdefault("SUPABASE_KEY", "test")
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import app_case  # noqa: F401  (env + sys.path for importing app)
 
-from app.services import recurrence as rr  # noqa: E402
+from app.services import recurrence as rr
 
 LA = "America/Los_Angeles"
 

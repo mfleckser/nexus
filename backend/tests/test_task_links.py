@@ -2,65 +2,30 @@
 edits of a recurring series."""
 
 import unittest
-from datetime import UTC, datetime
-from unittest import mock
 
-from app_case import AppTestCase
+from event_case import AN_HOUR_LATER, LA, EventTestCase, frozen_now
 
-from app.services import event_service as es
-
-LA = "America/Los_Angeles"
-# Weekly Wednesdays 9:00-10:00 PDT from Wed 2026-09-30 (16:00Z).
+# weekly_wed's occurrences.
 SEP_30, OCT_7, OCT_14, OCT_21 = (f"2026-{d}T16:00:00Z" for d in ("09-30", "10-07", "10-14", "10-21"))
-AN_HOUR_LATER = {"start_at": "2026-10-14T17:00:00Z", "end_at": "2026-10-14T18:00:00Z"}
 
 
-def at(*args):
-    """Freeze the service's "now" (the split rule depends on it)."""
-    return mock.patch.object(es, "_now", return_value=datetime(*args, tzinfo=UTC))
-
-
-class TaskLinkTest(AppTestCase):
-    def weekly_wed(self, rrule="FREQ=WEEKLY;BYDAY=WE"):
-        return self.request(
-            "POST",
-            "/api/events",
-            {"title": "Standup", "start_at": SEP_30, "end_at": "2026-09-30T17:00:00Z", "timezone": LA, "rrule": rrule},
-            status=201,
-        )
-
-    def put_occ(self, master_id, original_start, body):
-        return self.request("PUT", f"/api/events/{master_id}/occurrences/{original_start}", body)
+class TaskLinkTest(EventTestCase):
+    WINDOW = ("2026-09-28T00:00:00Z", "2026-11-30T00:00:00Z")
 
     def override(self, master_id, original_start, title):
         return self.put_occ(master_id, original_start, {"scope": "this", "title": title})
 
-    def task_on(self, event_id):
-        return self.request("POST", "/api/tasks", {"title": "T", "event_id": event_id}, status=201)["id"]
-
-    def link(self, task_id):
-        return self.request("GET", f"/api/tasks/{task_id}")["event_id"]
-
     def split(self, master_id, at_start=OCT_14, **body):
         """A "following" split at `at_start` (moved an hour later by default),
         returning (new master, the ops of its one RPC)."""
-        with mock.patch.object(es, "_apply", wraps=es._apply) as spy:
-            new = self.put_occ(master_id, at_start, {"scope": "following", **(body or AN_HOUR_LATER)})
-        spy.assert_called_once()
-        return new, spy.call_args.args[0]
-
-    def events(self):
-        return self.request("GET", "/api/events?start=2026-09-28T00:00:00Z&end=2026-11-30T00:00:00Z")
-
-    def row(self, event_id):
-        return next((r for r in self.db.rows if r["id"] == event_id), None)
+        return self.put_occ_ops(master_id, at_start, {"scope": "following", **(body or AN_HOUR_LATER)})
 
     # -- "this and following" split that keeps the old master --
 
     def test_split_keeps_the_link_on_the_earlier_half_while_it_has_occurrences_ahead(self):
         m = self.weekly_wed()
         tid = self.task_on(m["id"])
-        with at(2026, 10, 1):  # Oct 7 is still ahead, before the split
+        with frozen_now(2026, 10, 1):  # Oct 7 is still ahead, before the split
             _, ops = self.split(m["id"])
         self.assertNotIn("relink_tasks", [op["op"] for op in ops])
         self.assertEqual(self.link(tid), m["id"])
@@ -69,7 +34,7 @@ class TaskLinkTest(AppTestCase):
         m = self.weekly_wed()
         tid = self.task_on(m["id"])
         self.request("GET", "/api/tasks")  # warm the tasks cache
-        with at(2026, 10, 10):  # the earlier half (Sep 30, Oct 7) is over
+        with frozen_now(2026, 10, 10):  # the earlier half (Sep 30, Oct 7) is over
             new, ops = self.split(m["id"])
         self.assertIsNotNone(self.row(m["id"]))  # the old master survives, truncated
         self.assertEqual(self.link(tid), new["id"])
@@ -87,15 +52,15 @@ class TaskLinkTest(AppTestCase):
     def test_an_occurrence_in_progress_is_not_ahead(self):
         m = self.weekly_wed()
         tid = self.task_on(m["id"])
-        with at(2026, 10, 7, 16, 30):  # during the Oct 7 occurrence
+        with frozen_now(2026, 10, 7, 16, 30):  # during the Oct 7 occurrence
             new, _ = self.split(m["id"])
         self.assertEqual(self.link(tid), new["id"])
 
     def test_cancelled_occurrences_ahead_dont_keep_the_link_on_the_earlier_half(self):
         m = self.weekly_wed()
-        self.request("DELETE", f"/api/events/{m['id']}/occurrences/{OCT_7}?scope=this")
+        self.delete_occ(m["id"], OCT_7)
         tid = self.task_on(m["id"])
-        with at(2026, 10, 1):  # only the cancelled Oct 7 is left before the split
+        with frozen_now(2026, 10, 1):  # only the cancelled Oct 7 is left before the split
             new, _ = self.split(m["id"])
         self.assertIsNotNone(self.row(m["id"]))
         self.assertEqual(self.link(tid), new["id"])
@@ -110,14 +75,14 @@ class TaskLinkTest(AppTestCase):
                 times = {"start_at": f"{moved_to}T16:00:00Z", "end_at": f"{moved_to}T17:00:00Z"}
                 self.put_occ(m["id"], OCT_7, {"scope": "this", **times})
                 tid = self.task_on(m["id"])
-                with at(*now):
+                with frozen_now(*now):
                     new, _ = self.split(m["id"])
                 self.assertEqual(self.link(tid), m["id"] if keeps else new["id"])
 
     def test_split_of_a_finished_series_moves_the_link_to_the_half_with_the_latest_occurrence(self):
         m = self.weekly_wed("FREQ=WEEKLY;BYDAY=WE;COUNT=4")  # Sep 30 .. Oct 21
         tid = self.task_on(m["id"])
-        with at(2026, 12, 1):
+        with frozen_now(2026, 12, 1):
             new, _ = self.split(m["id"])
         self.assertEqual(self.link(tid), new["id"])
 
@@ -130,7 +95,7 @@ class TaskLinkTest(AppTestCase):
             "before": self.task_on(before["id"]),
             "after": self.task_on(after["id"]),
         }
-        with at(2026, 9, 1):
+        with frozen_now(2026, 9, 1):
             new, _ = self.split(m["id"])
         self.assertEqual(
             {name: self.link(tid) for name, tid in tasks.items()},
@@ -172,7 +137,7 @@ class TaskLinkTest(AppTestCase):
         m = self.weekly_wed()
         ov = self.override(m["id"], OCT_21, "Moved")
         tid = self.task_on(ov["id"])
-        with at(2026, 9, 1):
+        with frozen_now(2026, 9, 1):
             new, _ = self.split(m["id"], all_day=True, start_at="2026-10-14T07:00:00Z", end_at="2026-10-15T07:00:00Z")
         self.assertIsNone(self.row(ov["id"]))
         self.assertEqual(self.link(tid), new["id"])
@@ -191,18 +156,10 @@ class TaskLinkTest(AppTestCase):
     def test_kind_change_into_another_zone_hands_links_to_the_day_there(self):
         # Wednesdays 23:00 PDT -> all-day Thursdays in Tokyo, where Wed 23:00
         # LA is already Thursday: Oct 14's occurrence becomes Thu Oct 15 there.
-        m = self.request(
-            "POST",
-            "/api/events",
-            {
-                "title": "Late",
-                "start_at": "2026-10-01T06:00:00Z",
-                "end_at": "2026-10-01T07:00:00Z",
-                "timezone": LA,
-                "rrule": "FREQ=WEEKLY;BYDAY=WE",
-            },
-            status=201,
-        )
+        m = self.create(
+            title="Late", start_at="2026-10-01T06:00:00Z", end_at="2026-10-01T07:00:00Z", timezone=LA,
+            rrule="FREQ=WEEKLY;BYDAY=WE",
+        )  # fmt: skip
         ov = self.override(m["id"], "2026-10-15T06:00:00Z", "Moved")
         tid = self.task_on(ov["id"])
         tokyo = {"timezone": "Asia/Tokyo", "start_at": "2026-09-30T15:00:00Z", "end_at": "2026-10-01T15:00:00Z"}
@@ -242,7 +199,7 @@ class TaskLinkTest(AppTestCase):
         m = self.weekly_wed()
         ov = self.override(m["id"], OCT_14, "Moved")
         tid = self.task_on(ov["id"])
-        self.request("DELETE", f"/api/events/{m['id']}/occurrences/{OCT_14}?scope=this")
+        self.delete_occ(m["id"], OCT_14)
         self.assertIsNone(self.link(tid))
 
 
