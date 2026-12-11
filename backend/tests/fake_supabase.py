@@ -166,8 +166,8 @@ class _Query:
         bound = _instant(m.group(1))
         return self._filter(lambda r: r["recurrence_end_at"] is None or _instant(r["recurrence_end_at"]) > bound)
 
-    def order(self, column, desc=False):
-        self.ordering.append((column, desc))
+    def order(self, column):
+        self.ordering.append(column)
         return self
 
     def limit(self, n):
@@ -190,8 +190,8 @@ class _Query:
         match = [r for r in rows if all(f(r) for f in self.filters)]
         if self.op == "select":
             # Stable sorts applied last-key-first give multi-column ordering; nulls last.
-            for col, desc in reversed(self.ordering):
-                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(c, r[c]) if r[c] is not None else 0), reverse=desc)
+            for col in reversed(self.ordering):
+                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(c, r[c]) if r[c] is not None else 0))
             out = [{c: r[c] for c in self.columns} if self.columns else r for r in match[: self.row_limit]]
             return _Result(copy.deepcopy(out))
         if self.op == "insert":
