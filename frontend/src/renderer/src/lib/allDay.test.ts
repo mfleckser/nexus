@@ -156,6 +156,14 @@ describe("zonedMidnight", () => {
         expect(zonedMidnight(local(2026, 11, 5), "UTC").toISOString()).toBe("2026-11-05T00:00:00.000Z");
     });
 
+    it("starts a day whose midnight a DST jump skips at the end of the jump", () => {
+        // Santiago and Havana spring forward at 00:00, so the day begins at 01:00.
+        expect(zonedMidnight(local(2026, 9, 6), "America/Santiago").toISOString()).toBe("2026-09-06T04:00:00.000Z");
+        expect(zonedMidnight(local(2026, 3, 8), "America/Havana").toISOString()).toBe("2026-03-08T05:00:00.000Z");
+        // Beirut jumps from +2 to +3 at 00:00.
+        expect(zonedMidnight(local(2026, 3, 29), "Asia/Beirut").toISOString()).toBe("2026-03-28T22:00:00.000Z");
+    });
+
     it("round-trips with wallDate and matches local midnights in the local zone", () => {
         const day = local(2026, 11, 2);
         expect(wallDate(zonedMidnight(day, "Asia/Tokyo"), "Asia/Tokyo")).toEqual(day);
