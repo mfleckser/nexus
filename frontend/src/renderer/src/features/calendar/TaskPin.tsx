@@ -9,6 +9,7 @@ import { DayMarker } from "@renderer/lib/eventLayout";
 import { clamp, clampedDayColumn, snapTo, useChipDrag } from "@renderer/features/calendar/drag";
 import { PX_PER_MIN, TASK_PIN_HEIGHT, TASK_PIN_INSET, TASK_SNAP_MINUTES } from "@renderer/features/calendar/constants";
 import { pressableProps } from "@renderer/lib/pressable";
+import "@renderer/components/taskCheck.css";
 
 type TaskPinProps = {
     // The task (due date non-null for anything on the calendar), its due day
@@ -75,7 +76,7 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
                 <div className="task-pin-body">
                     <button
                         type="button"
-                        className="task-pin-check"
+                        className={`task-check-btn tint-hover${done ? " is-done" : ""}${blocked ? " is-blocked" : ""}${cancelled ? " is-cancelled" : ""}`}
                         aria-label={done ? "Mark incomplete" : "Mark complete"}
                         aria-pressed={done}
                         onMouseDown={(e) => e.stopPropagation()}

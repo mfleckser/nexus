@@ -239,24 +239,6 @@
     margin-right: auto;
 }
 
-.task-check {
-    width: 16px;
-    height: 16px;
-    padding: 0;
-    background: transparent;
-    cursor: pointer;
-    border-radius: 50%;
-    border: 1.5px solid var(--border-strong);
-    flex-shrink: 0;
-    transition:
-        border-color 0.1s,
-        background-color 0.1s;
-}
-
-.task-check:hover {
-    border-color: var(--pillar-task);
-}
-
 .task-label {
     font-size: 13px;
     color: var(--text-primary);
@@ -288,11 +270,6 @@
     color: var(--text-muted);
 }
 
-.task-row.done .task-check {
-    background: var(--pillar-task);
-    border-color: var(--pillar-task);
-}
-
 .task-row.done .task-label {
     color: var(--text-muted);
     text-decoration: line-through;
@@ -303,9 +280,6 @@
 }
 
 /* Blocked: needs Mark's attention. */
-.task-row.blocked .task-check {
-    border-color: var(--status-warning);
-}
 
 .task-blocked-badge {
     flex-shrink: 0;

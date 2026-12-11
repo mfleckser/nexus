@@ -1,4 +1,5 @@
 import "@renderer/components/button.css";
+import "@renderer/components/taskCheck.css";
 import "@renderer/components/form.css";
 import "./taskPopover.css";
 import { RefObject, useRef, useState } from "react";
@@ -56,6 +57,8 @@ function TaskPopover({
     const reportError = useReportError();
 
     const done = task.status === "complete";
+    const blocked = task.status === "blocked";
+    const cancelled = task.status === "cancelled";
     const project = task.project_id ? projects.find((p) => p.id === task.project_id) : undefined;
     const timeBlock = timeBlockSummary(task, events);
     const canBlockTime = !timeBlock && task.status !== "complete" && task.status !== "cancelled";
@@ -85,7 +88,7 @@ function TaskPopover({
                     <div className="tp-header">
                         <button
                             type="button"
-                            className="tp-check"
+                            className={`task-check-btn${done ? " is-done" : ""}${blocked ? " is-blocked" : ""}${cancelled ? " is-cancelled" : ""}`}
                             aria-label={done ? "Mark incomplete" : "Mark complete"}
                             onClick={onToggleComplete}
                         />

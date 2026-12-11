@@ -161,33 +161,8 @@
     }
 }
 
-.month-task-check {
-    width: 10px;
-    height: 10px;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 50%;
-    border: 1.5px solid var(--pillar-task);
-    background: transparent;
-    cursor: pointer;
-    transition: background-color 0.1s;
-}
-
-.month-task-check:hover {
-    background: color-mix(in srgb, var(--pillar-task) 35%, transparent);
-}
-
-.month-task-blocked .month-task-check {
-    border-color: var(--status-warning);
-}
-
-.month-task-complete .month-task-check {
-    background: var(--pillar-task);
-}
-
-.month-task-cancelled .month-task-check {
-    border-style: dashed;
-    border-color: var(--text-muted);
+.month-task .task-check-btn {
+    --check-size: 10px;
 }
 
 .month-task-complete .month-item-title,

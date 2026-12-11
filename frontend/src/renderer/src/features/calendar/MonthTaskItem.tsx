@@ -3,6 +3,7 @@ import { DueTask } from "@renderer/types";
 import useTaskItem from "@renderer/features/calendar/useTaskItem";
 import { formatTime } from "@renderer/lib/time";
 import { pressableProps } from "@renderer/lib/pressable";
+import "@renderer/components/taskCheck.css";
 
 type MonthTaskItemProps = {
     task: DueTask;
@@ -29,7 +30,7 @@ function MonthTaskItem({ task, style }: MonthTaskItemProps): React.JSX.Element {
             >
                 <button
                     type="button"
-                    className="month-task-check"
+                    className={`task-check-btn tint-hover${done ? " is-done" : ""}${task.status === "blocked" ? " is-blocked" : ""}${task.status === "cancelled" ? " is-cancelled" : ""}`}
                     aria-label={done ? "Mark incomplete" : "Mark complete"}
                     aria-pressed={done}
                     onClick={(e) => {

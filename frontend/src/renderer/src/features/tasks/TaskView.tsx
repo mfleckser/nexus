@@ -1,4 +1,5 @@
 import "@renderer/components/button.css";
+import "@renderer/components/taskCheck.css";
 import "@renderer/components/form.css";
 import "./taskView.css";
 import { useTasks } from "@renderer/features/tasks/useTasks";
@@ -32,6 +33,7 @@ function TaskRow({ task, expanded, onToggle, onStatusChange, onSave, onDelete }:
     // Derived, not cached: the calendar can toggle the same task.
     const complete = task.status === "complete";
     const blocked = task.status === "blocked";
+    const cancelled = task.status === "cancelled";
     const featureName = useTaskFeatureName(task);
 
     return (
@@ -50,7 +52,7 @@ function TaskRow({ task, expanded, onToggle, onStatusChange, onSave, onDelete }:
             >
                 <button
                     type="button"
-                    className="task-check"
+                    className={`task-check-btn${complete ? " is-done" : ""}${blocked ? " is-blocked" : ""}${cancelled ? " is-cancelled" : ""}`}
                     aria-label={complete ? "Mark incomplete" : "Mark complete"}
                     aria-pressed={complete}
                     onClick={(e) => {

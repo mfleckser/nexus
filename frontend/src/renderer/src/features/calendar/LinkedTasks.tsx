@@ -1,4 +1,5 @@
 import "@renderer/components/form.css";
+import "@renderer/components/taskCheck.css";
 import "./linkedTasks.css";
 import { Task } from "@renderer/types";
 import useToggleComplete from "@renderer/features/calendar/useToggleComplete";
@@ -19,7 +20,7 @@ function LinkedTasks({ tasks }: { tasks: Task[] }): React.JSX.Element | null {
                         <li key={t.id} className={`linked-task${done ? " done" : ""}`}>
                             <button
                                 type="button"
-                                className="linked-task-check"
+                                className={`task-check-btn tint-hover${done ? " is-done" : ""}${t.status === "blocked" ? " is-blocked" : ""}${t.status === "cancelled" ? " is-cancelled" : ""}`}
                                 aria-label={done ? `Mark ${t.title} incomplete` : `Mark ${t.title} complete`}
                                 aria-pressed={done}
                                 onClick={() => toggleComplete(t)}

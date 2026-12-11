@@ -22,34 +22,14 @@
     padding: 0;
 }
 
+.tp-header .task-check-btn {
+    margin-top: 2px;
+}
+
 .tp-header {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-}
-
-.tp-check {
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 50%;
-    border: 1.5px solid var(--border-strong);
-    background: transparent;
-    cursor: pointer;
-    transition:
-        border-color 0.1s,
-        background-color 0.1s;
-}
-
-.tp-check:hover {
-    border-color: var(--pillar-task);
-}
-
-.task-popover.done .tp-check {
-    background: var(--pillar-task);
-    border-color: var(--pillar-task);
 }
 
 .tp-title {
