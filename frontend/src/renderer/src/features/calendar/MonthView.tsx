@@ -1,3 +1,4 @@
+import "./dayHeader.css";
 import "./monthView.css";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CalendarEvent, DueTask, Task } from "@renderer/types";

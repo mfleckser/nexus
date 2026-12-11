@@ -1,4 +1,5 @@
 import "./button.css";
+import "./modal.css";
 import Modal from "./Modal";
 
 type ConfirmDeleteProps = {

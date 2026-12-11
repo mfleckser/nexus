@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import "./button.css";
+import "./modal.css";
 import "./recurrenceScopePrompt.css";
 import Modal from "./Modal";
 import { RecurrenceScope } from "@renderer/types";

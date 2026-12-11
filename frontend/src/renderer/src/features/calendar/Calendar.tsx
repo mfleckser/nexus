@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
 import "@renderer/components/button.css";
 import "@renderer/components/select.css";
+import "./dayHeader.css";
 import "./calendar.css";
 import { useEvents } from "@renderer/features/calendar/useEvents";
 import NewEventPopover from "@renderer/features/calendar/NewEventPopover";
