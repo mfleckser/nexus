@@ -54,7 +54,7 @@ class EventServiceTest(AppTestCase):
     def row(self, event_id):
         return next((r for r in self.db.rows if r["id"] == event_id), None)
 
-    # -- fix 1: moving an instance to another day re-aims the rule --
+    # -- moving an instance to another day re-aims the rule --
 
     def test_all_move_to_other_day_shifts_byday(self):
         m = self.weekly_wed()
@@ -134,7 +134,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(new["rrule"], "FREQ=WEEKLY;BYDAY=MO")
         self.assertEqual(new["start_at"], "2026-10-12T16:00:00+00:00")
 
-    # -- fix 2: edits are measured against the instance's current times --
+    # -- edits are measured against the instance's current times --
 
     def _moved_override_series(self):
         m = self.weekly_wed()
@@ -212,7 +212,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(override["recurring_event_id"], new["id"])
         self.assertEqual((override["start_at"], override["title"]), ("2026-10-14T18:00:00+00:00", "Later"))
 
-    # -- fix 3: pathological rules are rejected --
+    # -- pathological rules are rejected --
 
     def test_rejects_pathological_rules(self):
         for rule in [
@@ -235,7 +235,7 @@ class EventServiceTest(AppTestCase):
                 self.assertEqual(res.status_code, 400)
         self.assertEqual(self.db.rows, [])
 
-    # -- fix 4: plain PUT on a master moves exdates / overrides along --
+    # -- plain PUT on a master moves exdates / overrides along --
 
     def test_plain_put_on_master_shifts_exceptions(self):
         m = self._moved_override_series()
@@ -263,7 +263,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(self.row(m["id"])["exdates"], ["2026-10-21T16:00:00+00:00"])
         self.assertEqual([r["title"] for r in self.db.rows], ["Renamed", "Renamed"])
 
-    # -- fix 5: series with nothing left are deleted --
+    # -- series with nothing left are deleted --
 
     def test_delete_this_last_visible_occurrence_deletes_master(self):
         m = self.create(start_at="2026-09-30T16:00:00Z", end_at="2026-09-30T17:00:00Z", rrule="FREQ=WEEKLY;COUNT=2")
@@ -386,7 +386,7 @@ class EventServiceTest(AppTestCase):
         self.assertIsNotNone(self.row(m["id"]))
         self.assertEqual([e["title"] for e in self.events()], ["Kept"])
 
-    # -- fix 6: scope-only "this" save is a no-op --
+    # -- scope-only "this" save is a no-op --
 
     def test_this_with_no_fields_is_noop(self):
         m = self.weekly_wed()
@@ -395,7 +395,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(res["rrule"], "FREQ=WEEKLY;BYDAY=WE")
         self.assertEqual(len(self.db.rows), 1)
 
-    # -- fix 7: end must be after start --
+    # -- end must be after start --
 
     def test_rejects_end_not_after_start(self):
         bad = {"title": "x", "start_at": "2026-10-01T16:00:00Z", "end_at": "2026-10-01T16:00:00Z"}
@@ -417,7 +417,7 @@ class EventServiceTest(AppTestCase):
                 )
         self.assertEqual(len(self.db.rows), 2)
 
-    # -- fix 8: a mutation that fails midway changes nothing --
+    # -- a mutation that fails midway changes nothing --
 
     def test_failed_delete_this_leaves_series_untouched(self):
         m = self.weekly_wed()
@@ -484,7 +484,7 @@ class EventServiceTest(AppTestCase):
             with self.subTest(body=body):
                 self.assertEqual(self.request("PUT", f"/api/events/{plain['id']}", body), plain)
 
-    # -- B6: a "following" split that leaves the old series empty deletes it --
+    # -- a "following" split that leaves the old series empty deletes it --
 
     def test_following_split_drops_fully_cancelled_old_series(self):
         m = self.weekly_wed()
@@ -499,7 +499,7 @@ class EventServiceTest(AppTestCase):
         self.put_occ(m["id"], "2026-10-07T16:00:00Z", {"scope": "following", "title": "New"})
         self.assertEqual(self.row(m["id"])["rrule"], "FREQ=WEEKLY;BYDAY=WE;UNTIL=20261007T155959Z")
 
-    # -- B7: all/following from an override also update that override --
+    # -- all/following from an override also update that override --
 
     def test_all_from_override_applies_fields_equal_to_series(self):
         m = self.weekly_wed(description="Daily sync")
@@ -521,7 +521,7 @@ class EventServiceTest(AppTestCase):
         override = next(r for r in self.db.rows if r["recurring_event_id"])
         self.assertEqual((override["recurring_event_id"], override["title"]), (new["id"], "Standup"))
 
-    # -- B8: overrides and cancelled occurrences --
+    # -- overrides and cancelled occurrences --
 
     def test_plain_delete_of_override_cancels_the_occurrence(self):
         m = self.weekly_wed()
@@ -549,7 +549,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(len(self.db.rows), 1)
         self.assertEqual(self.row(m["id"])["title"], "Standup")
 
-    # -- B9: a start-only edit keeps the end, in every scope --
+    # -- a start-only edit keeps the end, in every scope --
 
     def test_start_only_edit_keeps_end(self):
         early = {"start_at": "2026-10-14T15:00:00Z"}  # 8:00 PDT; end stays 10:00
@@ -575,7 +575,7 @@ class EventServiceTest(AppTestCase):
                              status=400)  # fmt: skip
         self.assertEqual(len(self.db.rows), 1)
 
-    # -- B17: occurrences keep their wall-clock duration across DST --
+    # -- occurrences keep their wall-clock duration across DST --
 
     def _weekend_series(self):
         # Sat 9:00 -> Mon 9:00 PT weekly; DST ends Sun 2026-11-01.

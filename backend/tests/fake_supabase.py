@@ -241,8 +241,6 @@ class _Rpc:
 
     def execute(self):
         db = self.db
-        if db.fail_on == "rpc":
-            raise RuntimeError("simulated DB failure")
         self._check_expected()
         snapshot = copy.deepcopy(db.tables)
         db.in_rpc = True
@@ -302,8 +300,8 @@ class _Rpc:
 class FakeSupabase:
     def __init__(self):
         self.tables = {name: [] for name in TABLES}
-        self.rows = self.tables["events"]  # back-compat for the event tests
-        self.fail_on = None  # set to "update"/"insert"/"rpc"/... to simulate a failure
+        self.rows = self.tables["events"]  # the event tests' shorthand
+        self.fail_on = None  # set to "update"/"insert"/... to fail that kind of query
         self.fail_after_ops = None  # an rpc fails after applying this many of its ops
         self.in_rpc = False  # unique checks are deferred to the end of an rpc
         self.queries = []  # table names, in call order
