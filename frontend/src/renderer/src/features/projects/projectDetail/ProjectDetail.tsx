@@ -47,7 +47,7 @@ function ProjectDetail(): React.JSX.Element {
         loadNotes,
         updateNotes,
     } = useProjects();
-    const { tasks } = useTasks();
+    const { tasks, refreshTasks } = useTasks();
     const project = projects.find((p) => p.id === projectId);
 
     const projectMenuRef = useRef<HTMLDivElement>(null);
@@ -169,8 +169,13 @@ function ProjectDetail(): React.JSX.Element {
                                 <ConfirmDelete
                                     onClose={() => setShowConfirmDelete(false)}
                                     onDelete={() => {
-                                        deleteProject(project.id).catch((err) =>
-                                            reportError("Couldn't delete project", err),
+                                        // Its tasks lose project_id / feature_id server-side.
+                                        deleteProject(project.id).then(
+                                            () =>
+                                                refreshTasks().catch((err) =>
+                                                    reportError("Couldn't refresh tasks", err),
+                                                ),
+                                            (err) => reportError("Couldn't delete project", err),
                                         );
                                         setShowConfirmDelete(false);
                                         nav("/projects");

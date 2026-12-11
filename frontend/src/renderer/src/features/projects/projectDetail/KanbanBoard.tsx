@@ -106,7 +106,7 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
     const [showFeatureInput, setShowFeatureInput] = useState<boolean>(false);
 
     const { featuresByProjectId, addFeature, renameFeature, deleteFeature } = useProjects();
-    const { tasks, addTask, updateTask } = useTasks();
+    const { tasks, addTask, updateTask, refreshTasks } = useTasks();
     const reportError = useReportError();
     const projectTasks = tasks.filter((t) => t.project_id === project.id);
     const features = featuresByProjectId[project.id] ?? NO_FEATURES;
@@ -248,10 +248,17 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
                                             discardedNotes.add(id);
                                             unsavedNotes.delete(id);
                                             if (notesFeatureId === id) closeNotes();
-                                            deleteFeature(id).catch((err) => {
-                                                discardedNotes.delete(id);
-                                                reportError("Couldn't delete feature", err);
-                                            });
+                                            // Its tasks move to General server-side (feature_id set null).
+                                            deleteFeature(id).then(
+                                                () =>
+                                                    refreshTasks().catch((err) =>
+                                                        reportError("Couldn't refresh tasks", err),
+                                                    ),
+                                                (err) => {
+                                                    discardedNotes.delete(id);
+                                                    reportError("Couldn't delete feature", err);
+                                                },
+                                            );
                                         }}
                                     />
                                     {formRow === row.key ? (
