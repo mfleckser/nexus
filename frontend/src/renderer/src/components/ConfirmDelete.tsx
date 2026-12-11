@@ -1,4 +1,4 @@
-import "./confirmDelete.css";
+import "./button.css";
 import Modal from "./Modal";
 
 type ConfirmDeleteProps = {
@@ -12,13 +12,13 @@ type ConfirmDeleteProps = {
 export default function ConfirmDelete({ onClose, onDelete, itemName, details }: ConfirmDeleteProps) {
     return (
         <Modal onClose={onClose} title={`Delete ${itemName}?`}>
-            <div className="cd-subtext">This {itemName} will be permanently removed. This can&apos;t be undone.</div>
-            {details && <div className="cd-subtext">{details}</div>}
-            <div className="cd-btns">
-                <button type="button" className="cd-btn cd-btn-cancel" onClick={onClose}>
+            <div className="modal-subtext">This {itemName} will be permanently removed. This can&apos;t be undone.</div>
+            {details && <div className="modal-subtext">{details}</div>}
+            <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={onClose}>
                     Cancel
                 </button>
-                <button type="button" className="cd-btn cd-btn-delete" onClick={onDelete}>
+                <button type="button" className="btn btn-danger" onClick={onDelete}>
                     Delete
                 </button>
             </div>

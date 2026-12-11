@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "@renderer/components/button.css";
 import "./featureNameForm.css";
 
 type FeatureNameFormProps = {
@@ -47,10 +48,10 @@ function FeatureNameForm({
                 autoFocus
             />
             <div className="kb-feature-form-actions">
-                <button type="submit" className="kb-feature-btn kb-feature-btn-primary" disabled={!name.trim()}>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={!name.trim()}>
                     {submitLabel}
                 </button>
-                <button type="button" className="kb-feature-btn kb-feature-btn-secondary" onClick={onCancel}>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={onCancel}>
                     Cancel
                 </button>
             </div>

@@ -6,6 +6,12 @@
     gap: 8px;
 }
 
+/* Squared and padded to match the input beside them. */
+.kb-feature-form-actions .btn {
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+}
+
 .kb-feature-input {
     flex: 1;
     min-width: 0;
@@ -25,44 +31,4 @@
 
 .kb-feature-input:focus {
     border-color: var(--border-focus);
-}
-
-.kb-feature-btn {
-    flex-shrink: 0;
-    padding: 7px 12px;
-    border-radius: var(--radius-sm);
-    font-size: 12px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        color 0.1s,
-        border-color 0.1s;
-}
-
-.kb-feature-btn-primary {
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-}
-
-.kb-feature-btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.kb-feature-btn-primary:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-}
-
-.kb-feature-btn-secondary {
-    background: transparent;
-    color: var(--text-secondary);
-    border: 1px solid var(--border-default);
-}
-
-.kb-feature-btn-secondary:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
 }

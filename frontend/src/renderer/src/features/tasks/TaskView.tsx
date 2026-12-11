@@ -1,3 +1,4 @@
+import "@renderer/components/button.css";
 import "./taskView.css";
 import { useTasks } from "@renderer/features/tasks/useTasks";
 import { useProjects } from "@renderer/features/projects/useProjects";
@@ -175,7 +176,7 @@ function TaskRowContents({
                     <div className="task-row-actions">
                         <button
                             type="button"
-                            className={`task-form-btn task-form-btn-danger${confirmDelete ? " armed" : ""}`}
+                            className={`btn btn-sm ${confirmDelete ? "btn-danger" : "btn-danger-outline"}`}
                             onClick={handleDeleteClick}
                             onBlur={() => setConfirmDelete(false)}
                         >
@@ -184,17 +185,13 @@ function TaskRowContents({
                         {task.status !== "complete" && task.status !== "cancelled" && (
                             <button
                                 type="button"
-                                className="task-form-btn task-form-btn-secondary"
+                                className="btn btn-sm btn-secondary"
                                 onClick={() => onStatusChange(task.status === "blocked" ? "todo" : "blocked")}
                             >
                                 {task.status === "blocked" ? "Unblock" : "Mark blocked"}
                             </button>
                         )}
-                        <button
-                            type="button"
-                            className="task-form-btn task-form-btn-secondary"
-                            onClick={handleStartEdit}
-                        >
+                        <button type="button" className="btn btn-sm btn-secondary" onClick={handleStartEdit}>
                             Edit
                         </button>
                     </div>

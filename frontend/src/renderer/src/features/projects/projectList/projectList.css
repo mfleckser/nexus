@@ -29,27 +29,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
     padding: 8px 14px;
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.projects-new-btn:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.projects-new-btn:active {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
 }
 
 .projects-grid {

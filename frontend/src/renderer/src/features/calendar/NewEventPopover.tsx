@@ -1,5 +1,6 @@
 import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react";
 import { Trash2 } from "lucide-react";
+import "@renderer/components/button.css";
 import "./newEventPopover.css";
 import { NewEventDraft } from "@renderer/types";
 import { CATEGORIES } from "@renderer/features/calendar/categories";
@@ -344,10 +345,10 @@ function NewEventPopover({
                     )}
                     <div />
                     <div className="nep-actions">
-                        <button type="button" className="nep-btn nep-btn-secondary" onClick={onClose}>
+                        <button type="button" className="btn btn-secondary" onClick={onClose}>
                             Cancel
                         </button>
-                        <button type="submit" className="nep-btn nep-btn-primary" disabled={!canSave}>
+                        <button type="submit" className="btn btn-primary" disabled={!canSave}>
                             Save
                         </button>
                     </div>

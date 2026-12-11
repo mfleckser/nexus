@@ -242,11 +242,8 @@
     margin-top: 4px;
 }
 
-.task-row-actions .task-form-btn-danger:not(.armed) {
-    margin-right: auto;
-}
-
-.task-row-actions .task-form-btn-danger.armed {
+/* Delete sits apart, on the left. */
+.task-row-actions .btn:first-child {
     margin-right: auto;
 }
 

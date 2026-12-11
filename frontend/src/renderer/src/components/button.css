@@ -1,0 +1,84 @@
+/* Shared buttons: `.btn` plus one variant, optionally `.btn-sm` / `.btn-lg`. */
+
+.btn {
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    padding: 6px 14px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    transition:
+        background-color 0.1s,
+        border-color 0.1s,
+        color 0.1s;
+}
+
+.btn-sm {
+    padding: 6px 12px;
+    font-size: 12px;
+}
+
+.btn-lg {
+    padding: 8px 16px;
+}
+
+.btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--text-on-accent);
+}
+
+.btn-primary:hover:not(:disabled) {
+    background: var(--accent-hover);
+    border-color: var(--accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+    background: var(--accent-active);
+    border-color: var(--accent-active);
+}
+
+.btn-primary:disabled {
+    background: var(--bg-active);
+    border-color: var(--border-default);
+    color: var(--text-disabled);
+    cursor: not-allowed;
+}
+
+.btn-secondary {
+    background: transparent;
+    border-color: var(--border-default);
+    color: var(--text-secondary);
+}
+
+.btn-secondary:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.btn-danger {
+    background: var(--status-danger);
+    border-color: var(--status-danger);
+    color: var(--text-on-accent);
+}
+
+.btn-danger:hover {
+    filter: brightness(1.08);
+}
+
+.btn-danger:active {
+    filter: brightness(0.92);
+}
+
+/* Quiet delete; becomes `.btn-danger` once armed or confirmed. */
+.btn-danger-outline {
+    background: transparent;
+    border-color: var(--border-default);
+    color: var(--status-danger);
+}
+
+.btn-danger-outline:hover {
+    background: var(--bg-hover);
+    border-color: var(--status-danger);
+}

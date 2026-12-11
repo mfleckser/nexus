@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
-import "./confirmDelete.css";
+import "./button.css";
 import "./recurrenceScopePrompt.css";
 import Modal from "./Modal";
 import { RecurrenceScope } from "@renderer/types";
@@ -98,14 +98,14 @@ export default function RecurrenceScopePrompt({
                     </label>
                 ))}
             </div>
-            <div className="cd-btns">
-                <button type="button" className="cd-btn cd-btn-cancel" onClick={onCancel}>
+            <div className="modal-actions">
+                <button type="button" className="btn btn-secondary" onClick={onCancel}>
                     Cancel
                 </button>
                 <button
                     ref={confirmRef}
                     type="button"
-                    className={`cd-btn ${isDelete ? "cd-btn-delete" : "rsp-btn-ok"}`}
+                    className={`btn ${isDelete ? "btn-danger" : "btn-primary"}`}
                     onClick={() => onConfirm(scope)}
                 >
                     {isDelete ? "Delete" : "OK"}

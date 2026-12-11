@@ -3,6 +3,7 @@ import { Plus, Search } from "lucide-react";
 import { useProjects } from "@renderer/features/projects/useProjects";
 import ProjectCard from "@renderer/features/projects/projectList/ProjectCard";
 import ProjectModal from "@renderer/components/ProjectModal";
+import "@renderer/components/button.css";
 import "./projectList.css";
 import useReportError from "@renderer/hooks/useReportError";
 import {
@@ -43,7 +44,7 @@ function ProjectList(): React.JSX.Element {
         <div className="projects-shell">
             <div className="projects-header">
                 <h1 className="projects-title">Projects</h1>
-                <button className="projects-new-btn" onClick={() => setShowModal(true)}>
+                <button className="btn btn-primary projects-new-btn" onClick={() => setShowModal(true)}>
                     <Plus size={16} />
                     New Project
                 </button>

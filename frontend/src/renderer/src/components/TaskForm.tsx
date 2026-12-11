@@ -1,3 +1,4 @@
+import "./button.css";
 import "./taskForm.css";
 import { useState } from "react";
 import { Task } from "@renderer/types";
@@ -66,10 +67,10 @@ function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): Rea
                 />
             </label>
             <div className="task-form-actions">
-                <button type="button" className="task-form-btn task-form-btn-secondary" onClick={onCancel}>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" className="task-form-btn task-form-btn-primary" disabled={!title.trim()}>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={!title.trim()}>
                     {submitLabel}
                 </button>
             </div>

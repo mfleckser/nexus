@@ -39,17 +39,5 @@
 
 .error-boundary-reload {
     margin-top: 4px;
-    padding: 6px 14px;
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
-    font-size: 13px;
     font-weight: 600;
-    cursor: pointer;
-}
-
-.error-boundary-reload:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
 }

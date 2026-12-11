@@ -1,3 +1,4 @@
+import "@renderer/components/button.css";
 import "./taskPopover.css";
 import { RefObject, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -121,16 +122,12 @@ function TaskPopover({
                     <div className="tp-actions">
                         <button
                             type="button"
-                            className="task-form-btn task-form-btn-danger"
+                            className="btn btn-sm btn-danger-outline"
                             onClick={() => setConfirmDelete(true)}
                         >
                             Delete
                         </button>
-                        <button
-                            type="button"
-                            className="task-form-btn task-form-btn-secondary"
-                            onClick={() => setEditing(true)}
-                        >
+                        <button type="button" className="btn btn-sm btn-secondary" onClick={() => setEditing(true)}>
                             Edit
                         </button>
                     </div>

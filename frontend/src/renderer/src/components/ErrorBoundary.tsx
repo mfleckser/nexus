@@ -1,4 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react";
+import "./button.css";
 import "./errorBoundary.css";
 
 type ErrorBoundaryProps = { children: ReactNode };
@@ -24,7 +25,11 @@ export default class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBo
                 <div className="error-boundary-card">
                     <h1 className="error-boundary-title">Something went wrong</h1>
                     <p className="error-boundary-detail">{error.message}</p>
-                    <button type="button" className="error-boundary-reload" onClick={() => window.location.reload()}>
+                    <button
+                        type="button"
+                        className="btn btn-primary error-boundary-reload"
+                        onClick={() => window.location.reload()}
+                    >
                         Reload
                     </button>
                 </div>

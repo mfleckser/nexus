@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useState } from "react";
+import "@renderer/components/button.css";
 import "./calendar.css";
 import { useEvents } from "@renderer/features/calendar/useEvents";
 import NewEventPopover from "@renderer/features/calendar/NewEventPopover";
@@ -168,7 +169,7 @@ function Calendar(): React.JSX.Element {
         <div id="calendar-container">
             <div id="calendar-header">
                 <div className="header-left">
-                    <button className="new-event-button" onClick={handleNewEventButton}>
+                    <button className="btn btn-primary new-event-button" onClick={handleNewEventButton}>
                         + New Event
                     </button>
                     <button className="today-button" onClick={goToday}>

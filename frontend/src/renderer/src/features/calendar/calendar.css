@@ -38,31 +38,6 @@
         border-color 0.1s;
 }
 
-.new-event-button {
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
-    padding: 6px 14px;
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.new-event-button:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.new-event-button:active {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
-}
-
 .today-button:hover {
     background: var(--bg-hover);
     border-color: var(--border-strong);
@@ -70,6 +45,11 @@
 
 .today-button:active {
     background: var(--bg-active);
+}
+
+.new-event-button {
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .nav-group {

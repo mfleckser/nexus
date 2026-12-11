@@ -1,4 +1,5 @@
 import { useState } from "react";
+import "./button.css";
 import "./projectModal.css";
 import Modal from "@renderer/components/Modal";
 import { PROJECT_STATUSES, ProjectStatus } from "@renderer/types";
@@ -117,10 +118,10 @@ function ProjectModal({ heading, submitLabel, onClose, onSave, initial }: Projec
                 )}
 
                 <div className="pm-actions">
-                    <button type="button" className="pm-btn pm-btn-secondary" onClick={onClose}>
+                    <button type="button" className="btn btn-lg btn-secondary" onClick={onClose}>
                         Cancel
                     </button>
-                    <button type="submit" className="pm-btn pm-btn-primary" disabled={!title.trim()}>
+                    <button type="submit" className="btn btn-lg btn-primary" disabled={!title.trim()}>
                         {submitLabel}
                     </button>
                 </div>
