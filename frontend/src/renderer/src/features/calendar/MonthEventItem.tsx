@@ -1,10 +1,9 @@
 import { useRef } from "react";
-import { Repeat } from "lucide-react";
 import { CalendarEvent, Task } from "@renderer/types";
 import useEventEditor from "@renderer/features/calendar/useEventEditor";
+import RepeatIcon from "@renderer/features/calendar/RepeatIcon";
 import { categoryColor } from "@renderer/features/calendar/categories";
 import { formatTime } from "@renderer/lib/time";
-import { describeRrule } from "@renderer/lib/rrule";
 import { pressableProps } from "@renderer/lib/pressable";
 
 type MonthEventItemProps = {
@@ -20,7 +19,7 @@ type MonthEventItemProps = {
 // open the edit popover.
 function MonthEventItem({ event, linkedTasks, style }: MonthEventItemProps): React.JSX.Element {
     const itemRef = useRef<HTMLDivElement>(null);
-    const { isOccurrence, popoverOpen, togglePopover, overlays } = useEventEditor(event, linkedTasks, itemRef);
+    const { popoverOpen, togglePopover, overlays } = useEventEditor(event, linkedTasks, itemRef);
     const time = formatTime(event.start_at);
 
     return (
@@ -36,11 +35,7 @@ function MonthEventItem({ event, linkedTasks, style }: MonthEventItemProps): Rea
                 <span className="month-event-dot" />
                 <span className="month-item-time">{time}</span>
                 <span className="month-item-title">{event.title}</span>
-                {isOccurrence && (
-                    <Repeat className="month-item-repeat" size={10} aria-label="Repeats">
-                        <title>{describeRrule(event.rrule, event.start_at)}</title>
-                    </Repeat>
-                )}
+                <RepeatIcon event={event} className="month-item-repeat" />
             </div>
             {overlays}
         </>

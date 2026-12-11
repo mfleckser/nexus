@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { CircleCheck, Repeat } from "lucide-react";
+import { CircleCheck } from "lucide-react";
 import { CalendarEvent, NewEventDraft, Task } from "@renderer/types";
 import useEventEditor, { timesUpdate } from "@renderer/features/calendar/useEventEditor";
+import RepeatIcon from "@renderer/features/calendar/RepeatIcon";
 import { categoryColor } from "@renderer/features/calendar/categories";
 import { EVENT_HEADER_PX, MIN_EVENT_MINUTES, PX_PER_MIN, SLOT_MINUTES } from "@renderer/features/calendar/constants";
 import {
@@ -13,7 +14,6 @@ import {
     MINUTES_PER_DAY,
     shiftDays,
 } from "@renderer/lib/time";
-import { describeRrule } from "@renderer/lib/rrule";
 import { DaySegment, daySegment } from "@renderer/lib/eventLayout";
 import { ChipPress, clamp, clampedDayColumn, snapTo, useChipDrag } from "@renderer/features/calendar/drag";
 import { pressableProps } from "@renderer/lib/pressable";
@@ -178,11 +178,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
             >
                 <div className="event-chip-title">
                     <span className="event-chip-title-text">{event.title}</span>
-                    {event.recurring_event_id && (
-                        <Repeat className="event-chip-repeat" size={10} aria-label="Repeats">
-                            <title>{describeRrule(event.rrule, event.start_at)}</title>
-                        </Repeat>
-                    )}
+                    <RepeatIcon event={event} className="event-chip-repeat" />
                     {linkedTasks.length > 0 && (
                         <CircleCheck className="event-chip-task-icon" size={10} aria-label="Time block for a task">
                             <title>{linkedTasks.map((t) => t.title).join("\n")}</title>
@@ -222,22 +218,21 @@ type EventDraftPreviewProps = {
 function EventDraftPreview({ draft, rangeStart, dayCount }: EventDraftPreviewProps): React.JSX.Element | null {
     const dayIndex = calendarDaysBetween(rangeStart, draft.start_at);
     if (dayIndex < 0 || dayIndex >= dayCount) return null;
-    const startMin = minutesIntoDay(draft.start_at);
-    const end = draft.end_at;
-    const endMin =
-        calendarDaysBetween(draft.start_at, end) > 0 ? MINUTES_PER_DAY : Math.max(startMin, minutesIntoDay(end));
-    const compact = (endMin - startMin) * PX_PER_MIN < EVENT_HEADER_PX;
+    const day = addDays(rangeStart, dayIndex);
+    const box = daySegment(draft, dayIndex, day, addDays(day, 1));
+    if (!box) return null;
+    const compact = (box.endMin - box.startMin) * PX_PER_MIN < EVENT_HEADER_PX;
     return (
         <div
             className={`event-chip event-chip-draft${compact ? " event-chip-compact" : ""}`}
-            style={chipStyle({ dayIndex, startMin, endMin }, 0, 1, dayCount, categoryColor(draft.category))}
+            style={chipStyle(box, 0, 1, dayCount, categoryColor(draft.category))}
             aria-hidden
         >
             <div className="event-chip-title">
                 <span className="event-chip-title-text">{draft.title || "(No title)"}</span>
             </div>
             <div className="event-chip-time">
-                {formatTime(draft.start_at)} – {formatTime(end)}
+                {formatTime(draft.start_at)} – {formatTime(draft.end_at)}
             </div>
         </div>
     );

@@ -1,13 +1,12 @@
 import { useRef, useState } from "react";
-import { Repeat } from "lucide-react";
 import { CalendarEvent, Task } from "@renderer/types";
-import useEventEditor, { formTimes, timesUpdate } from "@renderer/features/calendar/useEventEditor";
+import useEventEditor, { timesUpdate } from "@renderer/features/calendar/useEventEditor";
+import RepeatIcon from "@renderer/features/calendar/RepeatIcon";
 import { categoryColor } from "@renderer/features/calendar/categories";
 import { ALL_DAY_ROW_PX } from "@renderer/features/calendar/constants";
 import { ChipPress, useChipDrag } from "@renderer/features/calendar/drag";
 import { allDayTimes, daySpan, DayBar, dayColumnAt, layoutDayBars } from "@renderer/lib/allDay";
 import { addDays, browserTimeZone, formatTime, shiftDays } from "@renderer/lib/time";
-import { describeRrule } from "@renderer/lib/rrule";
 import { pressableProps } from "@renderer/lib/pressable";
 
 // `event`'s times moved `days` whole days: an all-day event's as the viewer's
@@ -114,11 +113,7 @@ function AllDayChip({ bar, rangeStart, dayCount, linkedTasks }: AllDayChipProps)
                     <span className="all-day-chip-time">{formatTime(event.start_at)}</span>
                 )}
                 <span className="all-day-chip-title">{event.title}</span>
-                {isOccurrence && (
-                    <Repeat className="event-chip-repeat" size={10} aria-label="Repeats">
-                        <title>{describeRrule(event.rrule, formTimes(event).start_at)}</title>
-                    </Repeat>
-                )}
+                <RepeatIcon event={event} className="event-chip-repeat" />
             </div>
             {overlays}
         </>
