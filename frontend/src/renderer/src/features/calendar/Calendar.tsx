@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import "./calendar.css";
 import { useEvents } from "@renderer/features/calendar/useEvents";
-import EventChip, { EventDraftPreview } from "./EventChip";
+import EventChip, { EventDraftPreview } from "@renderer/features/calendar/EventChip";
 import AllDayChip, { AllDayDraftPreview } from "@renderer/features/calendar/AllDayChip";
 import NewEventPopover from "@renderer/features/calendar/NewEventPopover";
 import TaskPin from "@renderer/features/calendar/TaskPin";
@@ -11,7 +11,7 @@ import { useProjects } from "@renderer/features/projects/useProjects";
 import useNow from "@renderer/hooks/useNow";
 import useReportError from "@renderer/hooks/useReportError";
 import { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
-import { DateRange, NewEventDraft, Task } from "@renderer/types";
+import { DateRange, DueTask, NewEventDraft } from "@renderer/types";
 import {
     addDays,
     addMinutes,
@@ -172,7 +172,7 @@ function Calendar(): React.JSX.Element {
         const hiddenProjectIds = new Set(projects.filter((p) => !p.show_tasks_in_main_view).map((p) => p.id));
         return tasks
             .filter(
-                (t): t is Task & { due_at: Date } =>
+                (t): t is DueTask =>
                     t.due_at !== null &&
                     t.due_at.getTime() >= visible.start.getTime() &&
                     t.due_at.getTime() < visible.end.getTime() &&

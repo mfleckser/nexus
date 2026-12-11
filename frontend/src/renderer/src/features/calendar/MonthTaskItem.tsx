@@ -1,11 +1,11 @@
 import { useRef } from "react";
-import { Task } from "@renderer/types";
+import { DueTask } from "@renderer/types";
 import useTaskItem from "@renderer/features/calendar/useTaskItem";
 import { formatTime } from "@renderer/lib/time";
 import { pressableProps } from "@renderer/lib/pressable";
 
 type MonthTaskItemProps = {
-    task: Task & { due_at: Date };
+    task: DueTask;
     // Placement in the week row, set by MonthView.
     style: React.CSSProperties;
 };

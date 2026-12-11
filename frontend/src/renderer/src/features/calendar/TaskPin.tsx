@@ -1,6 +1,6 @@
 import "./taskPin.css";
 import { useRef, useState } from "react";
-import { Task } from "@renderer/types";
+import { DueTask } from "@renderer/types";
 import { useTasks } from "@renderer/features/tasks/useTasks";
 import useTaskItem from "@renderer/features/calendar/useTaskItem";
 import { formatTime, MINUTES_PER_DAY, shiftDays } from "@renderer/lib/time";
@@ -13,13 +13,13 @@ import { pressableProps } from "@renderer/lib/pressable";
 type TaskPinProps = {
     // The task (due date non-null for anything on the calendar), its due day
     // and its place within that day.
-    pin: DayMarker<Task & { due_at: Date }>;
+    pin: DayMarker<DueTask>;
     // Day columns in the grid: 7 in week view, 1 in day view.
     dayCount: number;
 };
 
 function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
-    const { item: task, dayIndex: dayIdx } = pin;
+    const { item: task, dayIndex } = pin;
     const { updateTask } = useTasks();
     const reportError = useReportError();
     const pinRef = useRef<HTMLDivElement>(null);
@@ -41,10 +41,10 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
             }),
         onDrop: (e, press) => {
             setDragPos(null);
-            const newDayIdx = clampedDayColumn(e.clientX, press.parent, dayCount);
+            const newDayIndex = clampedDayColumn(e.clientX, press.parent, dayCount);
             const rawMins = (e.clientY - press.parent.top - press.grab.y) / PX_PER_MIN;
             const mins = clamp(snapTo(rawMins, TASK_SNAP_MINUTES), 0, MINUTES_PER_DAY - TASK_SNAP_MINUTES);
-            const newDue = shiftDays(due, newDayIdx - dayIdx);
+            const newDue = shiftDays(due, newDayIndex - dayIndex);
             newDue.setHours(0, mins, 0, 0);
             if (newDue.getTime() === due.getTime()) return;
             updateTask(task.id, { due_at: newDue }).catch((err) => reportError("Couldn't move task", err));
@@ -55,7 +55,7 @@ function TaskPin({ pin, dayCount }: TaskPinProps): React.JSX.Element {
     const style: React.CSSProperties = dragPos
         ? { ...dragPos, height: TASK_PIN_HEIGHT }
         : {
-              left: `calc(${((dayIdx + pin.left) * 100) / dayCount}% + ${TASK_PIN_INSET}px)`,
+              left: `calc(${((dayIndex + pin.left) * 100) / dayCount}% + ${TASK_PIN_INSET}px)`,
               top: pin.startMin * PX_PER_MIN,
               width: `calc(${(pin.width * 100) / dayCount}% - ${2 * TASK_PIN_INSET}px)`,
               height: TASK_PIN_HEIGHT,

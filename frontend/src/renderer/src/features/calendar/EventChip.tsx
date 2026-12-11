@@ -8,7 +8,7 @@ import {
     addDays,
     atMinutes,
     calendarDaysBetween,
-    formatTime as fmtTime,
+    formatTime,
     minutesIntoDay,
     MINUTES_PER_DAY,
     shiftDays,
@@ -167,7 +167,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
     });
 
     return (
-        <div>
+        <>
             <div
                 ref={chipRef}
                 className={`event-chip${resizeEndMin !== null ? " event-chip-adjusting" : ""}${dragPos ? " event-chip-dragging" : ""}${compact ? " event-chip-compact" : ""}`}
@@ -190,7 +190,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
                     )}
                 </div>
                 <div className="event-chip-time">
-                    {fmtTime(shownStart)} – {fmtTime(shownEnd)}
+                    {formatTime(shownStart)} – {formatTime(shownEnd)}
                 </div>
                 {taskLine && !compact && (
                     <div className={`event-chip-task${allTasksDone ? " done" : ""}`}>{taskLine}</div>
@@ -206,7 +206,7 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
                 )}
             </div>
             {overlays}
-        </div>
+        </>
     );
 }
 
@@ -237,7 +237,7 @@ function EventDraftPreview({ draft, rangeStart, dayCount }: EventDraftPreviewPro
                 <span className="event-chip-title-text">{draft.title || "(No title)"}</span>
             </div>
             <div className="event-chip-time">
-                {fmtTime(draft.start_at)} – {fmtTime(end)}
+                {formatTime(draft.start_at)} – {formatTime(end)}
             </div>
         </div>
     );
