@@ -31,7 +31,9 @@
     element. Default scrollbars are hidden in calendar's vertical scroll.
 
   **Per-feature CSS lives next to the component** (e.g. `calendar.css`
-  alongside `Calendar.tsx`). One CSS file per logical view. File names: components
+  alongside `Calendar.tsx`). One CSS file per logical view. Shared primitives
+  used by several views (`button.css`, `form.css`, `select.css`, `taskCheck.css`,
+  `actionsMenu.css`) live under `components/`. File names: components
   PascalCase (`TaskForm.tsx`), CSS and non-component modules camelCase
   (`taskForm.css`, `useNow.ts`), directories camelCase. Avoid global
   utility sprawl; tokens + locally-scoped class names is enough at this size.
