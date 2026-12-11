@@ -7,7 +7,7 @@ import { POPOVER_GAP } from "@renderer/features/calendar/constants";
 import useToggleComplete from "@renderer/features/calendar/useToggleComplete";
 import { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
 
-export type TaskItem = {
+type TaskItem = {
     done: boolean;
     toggleComplete: () => void;
     // The task's feature, when it has one.

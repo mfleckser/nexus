@@ -44,7 +44,7 @@ export function timesUpdate(event: CalendarEvent, start_at: Date, end_at: Date, 
     return data;
 }
 
-export type EventEditor = {
+type EventEditor = {
     isOccurrence: boolean;
     popoverOpen: boolean;
     // Opens the edit popover beside the item, or closes it.

@@ -1,7 +1,7 @@
 // Edge auto-scroll while dragging: holding the pointer near an edge of a scroll area
 // scrolls it that way, faster the closer the pointer is to the edge.
 
-export type AutoScrollTuning = {
+type AutoScrollTuning = {
     zonePx: number;
     delayMs: number;
     minSpeed: number;

@@ -16,7 +16,7 @@ import {
     minutesIntoDay,
     MINUTES_PER_DAY,
 } from "@renderer/lib/time";
-import { layoutDaysWithMarkers, overlapsRange } from "@renderer/lib/eventLayout";
+import { layoutDays, overlapsRange } from "@renderer/lib/eventLayout";
 import { tasksForEvent } from "@renderer/lib/timeBlocks";
 import { allDayTimes, layoutDayBars } from "@renderer/lib/allDay";
 import {
@@ -122,7 +122,7 @@ function WeekView({
     // beside any event title they'd cover.
     const { segments, markers: taskPins } = useMemo(
         () =>
-            layoutDaysWithMarkers(
+            layoutDays(
                 events.filter((e) => !e.all_day && overlapsRange(e, rangeStart, addDays(rangeStart, dayCount))),
                 dueTasks.map((task) => ({ item: task, at: task.due_at })),
                 rangeStart,

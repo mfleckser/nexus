@@ -27,7 +27,7 @@ const DEFAULT_START_TIME = "09:00";
 const formatDuration = (mins: number): string =>
     mins < 60 ? `${mins}m` : mins % 60 === 0 ? `${mins / 60}h` : `${Math.floor(mins / 60)}h${mins % 60}`;
 
-export type NewEventPopoverProps = {
+type NewEventPopoverProps = {
     anchor: PopoverAnchor;
     // Presses inside this element don't count as outside clicks (the chip
     // toggles the popover itself).

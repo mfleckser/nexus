@@ -8,7 +8,7 @@ import { addDays, DAY_NAMES, MONTH_NAMES, pad, startOfDay } from "./time";
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 export type RecurrenceFreq = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
-export type RecurrenceEnd =
+type RecurrenceEnd =
     | { type: "never" }
     // Local calendar day; occurrences on that day are included.
     | { type: "until"; date: Date }
@@ -30,7 +30,7 @@ export type Recurrence = {
 export type RepeatPreset = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
 
 export const WEEKDAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"];
-export const WORKDAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
+const WORKDAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
 export const MAX_COUNT = 1000; // backend limit
 
 const JS_DAY_TO_WEEKDAY: Weekday[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
