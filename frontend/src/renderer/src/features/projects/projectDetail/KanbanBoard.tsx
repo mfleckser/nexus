@@ -9,6 +9,7 @@ import FeatureLabel from "./FeatureLabel";
 import FeatureNotesDrawer from "./FeatureNotesDrawer";
 import { discardedNotes, unsavedNotes } from "./notesDrafts";
 import { useProjects } from "../useProjects";
+import { useLoadTaskFeatures } from "../useTaskFeatures";
 import useReportError from "@renderer/hooks/useReportError";
 import useDragAutoScroll from "@renderer/hooks/useDragAutoScroll";
 import { TASK_STATUS_LABELS, compareCompleted, fitCount } from "@renderer/lib/kanban";
@@ -104,7 +105,7 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
     const [featureInput, setFeatureInput] = useState<string>("");
     const [showFeatureInput, setShowFeatureInput] = useState<boolean>(false);
 
-    const { featuresByProjectId, loadFeatures, addFeature, renameFeature, deleteFeature } = useProjects();
+    const { featuresByProjectId, addFeature, renameFeature, deleteFeature } = useProjects();
     const { tasks, addTask, updateTask } = useTasks();
     const reportError = useReportError();
     const projectTasks = tasks.filter((t) => t.project_id === project.id);
@@ -112,9 +113,8 @@ function KanbanBoard({ project }: { project: Project }): React.JSX.Element {
     const notesFeature = features.find((f) => f.id === notesFeatureId);
     const closeNotes = useCallback(() => setNotesFeatureId(null), []);
 
-    useEffect(() => {
-        loadFeatures(project.id).catch((err) => reportError("Couldn't load features", err));
-    }, [project.id, loadFeatures, reportError]);
+    // Also reloads them when a task arrives in a feature created elsewhere (an agent).
+    useLoadTaskFeatures(project.id);
 
     const rows = [
         { key: GENERAL_ROW, name: "General", featureId: null as string | null, hasNotes: false },
