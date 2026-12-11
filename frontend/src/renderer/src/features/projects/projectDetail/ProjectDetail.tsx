@@ -1,15 +1,15 @@
 import { useProjects } from "@renderer/features/projects/useProjects";
 import { useTasks } from "@renderer/features/tasks/useTasks";
-import { ChevronLeft, Ellipsis, FolderX, NotebookPen } from "lucide-react";
+import { ChevronLeft, FolderX, NotebookPen } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "./projectDetail.css";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import ActionsMenu from "@renderer/components/ActionsMenu";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
 import ProjectModal from "@renderer/components/ProjectModal";
 import KanbanBoard from "./KanbanBoard";
 import NotesPanel from "./NotesPanel";
 import useReportError, { errorMessage } from "@renderer/hooks/useReportError";
-import useDismiss from "@renderer/hooks/useDismiss";
 
 // What else a project delete does: features cascade, tasks (any status) get
 // project_id set null and land in the main task list. featureCount is
@@ -26,7 +26,6 @@ function deleteDetails(featureCount: number | undefined, taskCount: number): str
 }
 
 function ProjectDetail(): React.JSX.Element {
-    const [showProjectMenu, setShowProjectMenu] = useState(false);
     const [showEditModal, setShowEditModal] = useState(false);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
     const [showNotes, setShowNotes] = useState(false);
@@ -49,9 +48,6 @@ function ProjectDetail(): React.JSX.Element {
     } = useProjects();
     const { tasks, refreshTasks } = useTasks();
     const project = projects.find((p) => p.id === projectId);
-
-    const projectMenuRef = useRef<HTMLDivElement>(null);
-    useDismiss(projectMenuRef, () => setShowProjectMenu(false), { enabled: showProjectMenu });
 
     const fetchNotes = useCallback(
         (id: string) => {
@@ -112,82 +108,56 @@ function ProjectDetail(): React.JSX.Element {
                         >
                             <NotebookPen size={18} />
                         </button>
-                        <div className="pd-project-menu-container" ref={projectMenuRef}>
-                            <button
-                                type="button"
-                                className="pd-project-menu-btn"
-                                aria-label="Project actions"
-                                onClick={(e) => {
-                                    e.stopPropagation();
-                                    setShowProjectMenu((prev) => !prev);
+                        <ActionsMenu
+                            label="Project actions"
+                            className="pd-project-menu"
+                            buttonClassName="pd-project-menu-btn"
+                            iconSize={18}
+                            actions={[
+                                { label: "Edit", onSelect: () => setShowEditModal(true) },
+                                { label: "Delete", danger: true, onSelect: () => setShowConfirmDelete(true) },
+                            ]}
+                        />
+                        {showEditModal && (
+                            <ProjectModal
+                                heading="Edit Project"
+                                submitLabel="Save"
+                                initial={{
+                                    title: project.title,
+                                    description: project.description || "",
+                                    type: project.type || "",
+                                    status: project.status ?? "",
+                                    show_tasks_in_main_view: project.show_tasks_in_main_view,
                                 }}
-                            >
-                                <Ellipsis size={18} />
-                            </button>
-                            {showProjectMenu && (
-                                <div className="pd-project-menu">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setShowProjectMenu(false);
-                                            setShowEditModal(true);
-                                        }}
-                                    >
-                                        Edit
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="pd-menu-danger"
-                                        onClick={() => setShowConfirmDelete(true)}
-                                    >
-                                        Delete
-                                    </button>
-                                </div>
-                            )}
-                            {showEditModal && (
-                                <ProjectModal
-                                    heading="Edit Project"
-                                    submitLabel="Save"
-                                    initial={{
-                                        title: project.title,
-                                        description: project.description || "",
-                                        type: project.type || "",
-                                        status: project.status ?? "",
-                                        show_tasks_in_main_view: project.show_tasks_in_main_view,
-                                    }}
-                                    onClose={() => setShowEditModal(false)}
-                                    onSave={(values) =>
-                                        updateProject(project.id, {
-                                            ...values,
-                                            type: values.type || null,
-                                            status: values.status || null,
-                                        }).catch((err) => reportError("Couldn't save project", err))
-                                    }
-                                />
-                            )}
-                            {showConfirmDelete && (
-                                <ConfirmDelete
-                                    onClose={() => setShowConfirmDelete(false)}
-                                    onDelete={() => {
-                                        // Its tasks lose project_id / feature_id server-side.
-                                        deleteProject(project.id).then(
-                                            () =>
-                                                refreshTasks().catch((err) =>
-                                                    reportError("Couldn't refresh tasks", err),
-                                                ),
-                                            (err) => reportError("Couldn't delete project", err),
-                                        );
-                                        setShowConfirmDelete(false);
-                                        nav("/projects");
-                                    }}
-                                    itemName="project"
-                                    details={deleteDetails(
-                                        featuresByProjectId[project.id]?.length,
-                                        tasks.filter((t) => t.project_id === project.id).length,
-                                    )}
-                                />
-                            )}
-                        </div>
+                                onClose={() => setShowEditModal(false)}
+                                onSave={(values) =>
+                                    updateProject(project.id, {
+                                        ...values,
+                                        type: values.type || null,
+                                        status: values.status || null,
+                                    }).catch((err) => reportError("Couldn't save project", err))
+                                }
+                            />
+                        )}
+                        {showConfirmDelete && (
+                            <ConfirmDelete
+                                onClose={() => setShowConfirmDelete(false)}
+                                onDelete={() => {
+                                    // Its tasks lose project_id / feature_id server-side.
+                                    deleteProject(project.id).then(
+                                        () => refreshTasks().catch((err) => reportError("Couldn't refresh tasks", err)),
+                                        (err) => reportError("Couldn't delete project", err),
+                                    );
+                                    setShowConfirmDelete(false);
+                                    nav("/projects");
+                                }}
+                                itemName="project"
+                                details={deleteDetails(
+                                    featuresByProjectId[project.id]?.length,
+                                    tasks.filter((t) => t.project_id === project.id).length,
+                                )}
+                            />
+                        )}
                     </div>
                 </div>
                 {project.description && <p className="pd-description">{project.description}</p>}

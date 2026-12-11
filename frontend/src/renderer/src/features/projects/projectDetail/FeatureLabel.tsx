@@ -1,7 +1,7 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { Ellipsis, NotebookText } from "lucide-react";
+import { NotebookText } from "lucide-react";
+import ActionsMenu from "@renderer/components/ActionsMenu";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
-import useDismiss from "@renderer/hooks/useDismiss";
 import FeatureNameForm from "./FeatureNameForm";
 import "./featureLabel.css";
 
@@ -34,13 +34,8 @@ function FeatureLabel({
     onCloseNotes,
     onLayoutChange,
 }: FeatureLabelProps): React.JSX.Element {
-    const [menuOpen, setMenuOpen] = useState(false);
     const [editing, setEditing] = useState(false);
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
-
-    useDismiss(menuRef, () => setMenuOpen(false), { enabled: menuOpen });
-
     // Skips mount: the board measures once itself after its rows mount.
     const layoutChanged = useEffectEvent(() => onLayoutChange?.());
     const mountedRef = useRef(false);
@@ -82,50 +77,14 @@ function FeatureLabel({
                 )}
             </span>
             {featureId !== null && (
-                <div className="kb-feature-menu-container" ref={menuRef}>
-                    <button
-                        type="button"
-                        className={`kb-feature-menu-btn${menuOpen ? " open" : ""}`}
-                        aria-label="Feature actions"
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        onClick={() => setMenuOpen((prev) => !prev)}
-                    >
-                        <Ellipsis size={15} />
-                    </button>
-                    {menuOpen && (
-                        <div className="kb-feature-menu">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    onOpenNotes?.();
-                                }}
-                            >
-                                Notes
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    setEditing(true);
-                                }}
-                            >
-                                Edit
-                            </button>
-                            <button
-                                type="button"
-                                className="kb-feature-menu-danger"
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    setShowConfirmDelete(true);
-                                }}
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    )}
-                </div>
+                <ActionsMenu
+                    label="Feature actions"
+                    actions={[
+                        { label: "Notes", onSelect: () => onOpenNotes?.() },
+                        { label: "Edit", onSelect: () => setEditing(true) },
+                        { label: "Delete", danger: true, onSelect: () => setShowConfirmDelete(true) },
+                    ]}
+                />
             )}
             {showConfirmDelete && (
                 <ConfirmDelete

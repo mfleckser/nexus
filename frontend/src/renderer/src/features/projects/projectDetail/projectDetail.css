@@ -161,11 +161,6 @@
     flex-shrink: 0;
 }
 
-.pd-project-menu-container {
-    position: relative;
-    flex-shrink: 0;
-}
-
 .pd-project-menu-btn,
 .pd-notes-toggle {
     display: inline-flex;
@@ -198,49 +193,7 @@
     color: var(--accent);
 }
 
-.pd-project-menu {
-    position: absolute;
+.pd-project-menu .actions-menu-list {
     top: calc(100% + 6px);
-    right: 0;
-    z-index: 20;
     min-width: 140px;
-    display: flex;
-    flex-direction: column;
-    padding: 4px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
-}
-
-.pd-project-menu button {
-    display: flex;
-    align-items: center;
-    width: 100%;
-    padding: 8px 10px;
-    background: transparent;
-    border: none;
-    border-radius: var(--radius-sm);
-    font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: 500;
-    text-align: left;
-    color: var(--text-primary);
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        color 0.1s;
-}
-
-.pd-project-menu button:hover {
-    background: var(--bg-hover);
-}
-
-.pd-menu-danger {
-    color: var(--status-danger);
-}
-
-.pd-menu-danger:hover {
-    background: color-mix(in srgb, var(--status-danger) 14%, transparent);
-    color: var(--status-danger);
 }
