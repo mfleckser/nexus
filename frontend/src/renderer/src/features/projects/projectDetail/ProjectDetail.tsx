@@ -3,13 +3,13 @@ import { useTasks } from "@renderer/features/tasks/useTasks";
 import { ChevronLeft, FolderX, NotebookPen } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import "./projectDetail.css";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import ActionsMenu from "@renderer/components/ActionsMenu";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
 import ProjectModal from "@renderer/components/ProjectModal";
 import KanbanBoard from "./KanbanBoard";
 import NotesPanel from "./NotesPanel";
-import useReportError, { errorMessage } from "@renderer/hooks/useReportError";
+import useReportError from "@renderer/hooks/useReportError";
 
 // What else a project delete does: features cascade, tasks (any status) get
 // project_id set null and land in the main task list. featureCount is
@@ -30,35 +30,12 @@ function ProjectDetail(): React.JSX.Element {
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
     const [showNotes, setShowNotes] = useState(false);
 
-    // Notes load failure, tagged with the project it belongs to.
-    const [notesError, setNotesError] = useState<{ projectId: string; message: string } | null>(null);
-
     const nav = useNavigate();
     const reportError = useReportError();
     const { projectId } = useParams();
-    const {
-        projects,
-        projectsLoaded,
-        updateProject,
-        deleteProject,
-        featuresByProjectId,
-        notesByProjectId,
-        loadNotes,
-        updateNotes,
-    } = useProjects();
+    const { projects, projectsLoaded, updateProject, deleteProject, featuresByProjectId } = useProjects();
     const { tasks, refreshTasks } = useTasks();
     const project = projects.find((p) => p.id === projectId);
-
-    const fetchNotes = useCallback(
-        (id: string) => {
-            loadNotes(id).catch((err) => setNotesError({ projectId: id, message: errorMessage(err) }));
-        },
-        [loadNotes],
-    );
-
-    useEffect(() => {
-        if (projectId) fetchNotes(projectId);
-    }, [projectId, fetchNotes]);
 
     if (!project && !projectsLoaded) {
         return (
@@ -85,9 +62,6 @@ function ProjectDetail(): React.JSX.Element {
             </div>
         );
     }
-
-    const saveNotes = (notes: string) =>
-        updateNotes(project.id, notes).catch((err) => reportError("Couldn't save notes", err));
 
     return (
         <div className="pd-container">
@@ -164,18 +138,7 @@ function ProjectDetail(): React.JSX.Element {
             </div>
             <div className="pd-body">
                 <KanbanBoard key={project.id} project={project} />
-                {showNotes && (
-                    <NotesPanel
-                        key={project.id}
-                        notes={notesByProjectId[project.id]}
-                        loadError={notesError?.projectId === project.id ? notesError.message : null}
-                        onRetry={() => {
-                            setNotesError(null);
-                            fetchNotes(project.id);
-                        }}
-                        onSave={saveNotes}
-                    />
-                )}
+                <NotesPanel key={project.id} projectId={project.id} open={showNotes} />
             </div>
         </div>
     );

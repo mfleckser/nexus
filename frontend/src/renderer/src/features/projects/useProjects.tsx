@@ -17,9 +17,8 @@ type ProjectsContextValue = {
     // Optimistic; rolls back and rethrows on failure.
     deleteProject: (id: string) => Promise<void>;
 
-    notesByProjectId: Record<string, string>;
-    loadNotes: (project_id: string) => Promise<void>;
-    updateNotes: (project_id: string, notes: string) => Promise<void>;
+    // Notes text isn't kept here (the notes panel owns it); save it with updateProject.
+    loadProjectNotes: (project_id: string) => Promise<string>;
 
     featuresByProjectId: Record<string, Feature[]>;
     loadFeatures: (project_id: string) => Promise<void>;
@@ -40,7 +39,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     const { rows: projects, refresh, add, update, remove } = useSyncedList(projectsApi.getProjects);
     const [projectsLoaded, setProjectsLoaded] = useState(false);
     const [featuresByProjectId, setFeaturesByProjectId] = useState<Record<string, Feature[]>>({});
-    const [notesByProjectId, setNotesByProjectId] = useState<Record<string, string>>({});
     const now = useNow(600000);
     const reportError = useReportError();
     // For rollback snapshots taken inside stable callbacks.
@@ -64,20 +62,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     );
 
     const deleteProject = useCallback((id: string) => remove(id, () => projectsApi.deleteProject(id)), [remove]);
-
-    const loadNotes = useCallback(async (project_id: string) => {
-        const notes = await projectsApi.getNotes(project_id);
-        setNotesByProjectId((prev) => ({ ...prev, [project_id]: notes }));
-    }, []);
-
-    // The PUT returns the updated row, so only this project is refreshed.
-    const updateNotes = useCallback(
-        async (project_id: string, notes: string) => {
-            await update(project_id, () => projectsApi.updateProject(project_id, { notes }));
-            setNotesByProjectId((prev) => ({ ...prev, [project_id]: notes }));
-        },
-        [update],
-    );
 
     const loadFeatures = useCallback(async (project_id: string) => {
         const features = await projectsApi.getFeatures(project_id);
@@ -189,9 +173,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
             addProject,
             updateProject,
             deleteProject,
-            notesByProjectId,
-            loadNotes,
-            updateNotes,
+            loadProjectNotes: projectsApi.getNotes,
             featuresByProjectId,
             loadFeatures,
             addFeature,
@@ -206,9 +188,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
             addProject,
             updateProject,
             deleteProject,
-            notesByProjectId,
-            loadNotes,
-            updateNotes,
             featuresByProjectId,
             loadFeatures,
             addFeature,
