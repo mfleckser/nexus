@@ -24,8 +24,9 @@ async function getTasks(): Promise<Task[]> {
     return raw.map(parseTask);
 }
 
-function addTask(data: NewTask): Promise<unknown> {
-    return api.post("/tasks", data);
+// Resolves to the created row.
+async function addTask(data: NewTask): Promise<Task> {
+    return parseTask(await api.post<Wire<Task>>("/tasks", data));
 }
 
 // Resolves to the updated row.

@@ -65,8 +65,9 @@ async function getFeatures(project_id: string): Promise<Feature[]> {
     return raw.map(parseFeature);
 }
 
-function addFeature(project_id: string, name: string): Promise<unknown> {
-    return api.post(`/projects/${project_id}/features`, { name });
+// Resolves to the created row.
+async function addFeature(project_id: string, name: string): Promise<Feature> {
+    return parseFeature(await api.post<WireFeature>(`/projects/${project_id}/features`, { name }));
 }
 
 // One feature with its notes text ("" when null).
