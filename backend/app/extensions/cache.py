@@ -10,6 +10,7 @@ form a family: each one's key comes from family_key(FAMILY, *args), and
 invalidate(FAMILY) drops every member at once."""
 
 import threading
+import uuid
 
 from flask_caching import Cache
 
@@ -21,11 +22,20 @@ EVENTS = "events:window"  # a family, keyed by (start, end)
 
 
 def project_notes(project_id: str) -> str:
-    return f"projects:{project_id}:notes"
+    return f"projects:{_canonical(project_id)}:notes"
 
 
 def project_features(project_id: str) -> str:
-    return f"projects:{project_id}:features"
+    return f"projects:{_canonical(project_id)}:features"
+
+
+def _canonical(row_id: str) -> str:
+    """Postgres takes a uuid in any case (or braced), so a URL id is keyed in
+    the one form a write's invalidate will name too."""
+    try:
+        return str(uuid.UUID(row_id))
+    except ValueError:
+        return row_id  # not a uuid: the query fails, nothing is cached
 
 
 # Per-key (or per-family) write generation. A load that started before an

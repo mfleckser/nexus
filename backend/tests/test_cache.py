@@ -7,7 +7,16 @@ from unittest import mock
 
 from app_case import AppTestCase
 
-from app.extensions.cache import EVENTS, TASKS, cache, family_key, get_or_load, invalidate
+from app.extensions.cache import (
+    EVENTS,
+    TASKS,
+    cache,
+    family_key,
+    get_or_load,
+    invalidate,
+    project_features,
+    project_notes,
+)
 from app.services import event_service as es
 
 
@@ -89,6 +98,13 @@ class CacheTest(AppTestCase):
             self.assertIsNotNone(cache.get(key))
             invalidate(EVENTS)
             self.assertIsNone(cache.get(key))
+
+    def test_keys_name_a_project_however_its_id_is_spelled(self):
+        pid = "0f8e2a8c-1b2d-4c3e-9f00-aa11bb22cc33"
+        for spelling in (pid.upper(), "{" + pid + "}"):
+            with self.subTest(spelling=spelling):
+                self.assertEqual(project_notes(spelling), project_notes(pid))
+                self.assertEqual(project_features(spelling), project_features(pid))
 
     def test_reads_are_cached(self):
         p = self.project()
