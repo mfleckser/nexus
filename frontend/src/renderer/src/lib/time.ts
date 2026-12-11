@@ -54,19 +54,18 @@ export const formatTime = (d: Date): string => {
     return `${hh}:${mm} ${h >= 12 ? "PM" : "AM"}`;
 };
 
-const pad = (n: number): string => String(n).padStart(2, "0");
+export const pad = (n: number): string => String(n).padStart(2, "0");
 
-// Value for an <input type="datetime-local">, in local time.
-export function toDatetimeLocal(value: Date | string | null): string {
-    if (!value) return "";
-    const d = new Date(value);
-    if (isNaN(d.getTime())) return "";
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
+// Weekday labels, Sunday first (Date.getDay() order and the calendar's week start).
+export const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+export const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Values for <input type="date"> / <input type="time">, in local time.
 export const toDateInput = (d: Date): string => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 export const toTimeInput = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// Value for an <input type="datetime-local">, in local time.
+export const toDatetimeLocal = (d: Date | null): string => (d ? `${toDateInput(d)}T${toTimeInput(d)}` : "");
 
 // Local instant from date ("YYYY-MM-DD") and time ("HH:MM") input values;
 // null while either is empty or out of range (e.g. mid-edit).
@@ -103,10 +102,8 @@ export function formatRelativeTime(d: Date, now: Date): string {
     return formatDateDisplay(d);
 }
 
-export function formatDueDisplay(value: Date | string | null): string {
-    if (!value) return "No due date";
-    const d = new Date(value);
-    if (isNaN(d.getTime())) return "No due date";
+export function formatDueDisplay(d: Date | null): string {
+    if (!d) return "No due date";
     return d.toLocaleString(undefined, {
         weekday: "short",
         month: "short",
@@ -115,8 +112,6 @@ export function formatDueDisplay(value: Date | string | null): string {
         minute: "2-digit",
     });
 }
-
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 // Header label for the days first..last (inclusive): "Sep 2026", or for a span
 // across months "Sep – Oct 2026", or across years "Dec 2026 – Jan 2027".

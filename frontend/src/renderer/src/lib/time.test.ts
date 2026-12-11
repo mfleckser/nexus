@@ -110,7 +110,6 @@ describe("formatting", () => {
         const d = local(2026, 3, 8, 7, 5);
         expect(toDatetimeLocal(d)).toBe("2026-03-08T07:05");
         expect(toDatetimeLocal(null)).toBe("");
-        expect(toDatetimeLocal("not a date")).toBe("");
         expect(toDateInput(d)).toBe("2026-03-08");
         expect(toTimeInput(d)).toBe("07:05");
     });

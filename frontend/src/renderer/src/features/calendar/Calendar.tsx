@@ -18,6 +18,7 @@ import {
     atMinutes,
     calendarDaysBetween,
     browserTimeZone,
+    DAY_NAMES,
     formatMonthSpan,
     minutesIntoDay,
     MINUTES_PER_DAY,
@@ -29,7 +30,6 @@ import { roundUpToQuarterHour, tasksByEventId, tasksForEvent } from "@renderer/l
 import { allDayTimes, dayColumnAt, layoutDayBars } from "@renderer/lib/allDay";
 import {
     ALL_DAY_ROW_PX,
-    DAY_NAMES,
     DEFAULT_EVENT_MINUTES,
     DRAG_THRESHOLD,
     EVENT_HEADER_PX,

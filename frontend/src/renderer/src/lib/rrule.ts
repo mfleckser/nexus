@@ -3,6 +3,8 @@
 // picker values. Anything outside the subset parses to null ("custom rule"),
 // and callers must then leave the original string untouched.
 
+import { addDays, DAY_NAMES, MONTH_NAMES, pad, startOfDay } from "./time";
+
 export type Weekday = "MO" | "TU" | "WE" | "TH" | "FR" | "SA" | "SU";
 export type RecurrenceFreq = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 
@@ -28,15 +30,6 @@ export const WORKDAYS: Weekday[] = ["MO", "TU", "WE", "TH", "FR"];
 export const MAX_COUNT = 1000; // backend limit
 
 const JS_DAY_TO_WEEKDAY: Weekday[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-const DAY_SHORT: Record<Weekday, string> = {
-    MO: "Mon",
-    TU: "Tue",
-    WE: "Wed",
-    TH: "Thu",
-    FR: "Fri",
-    SA: "Sat",
-    SU: "Sun",
-};
 const DAY_LONG: Record<Weekday, string> = {
     MO: "Monday",
     TU: "Tuesday",
@@ -46,14 +39,11 @@ const DAY_LONG: Record<Weekday, string> = {
     SA: "Saturday",
     SU: "Sunday",
 };
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const FREQS: RecurrenceFreq[] = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"];
 const KNOWN_PARTS = new Set(["FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "BYMONTH", "UNTIL", "COUNT", "WKST"]);
 
 export const weekdayOf = (d: Date): Weekday => JS_DAY_TO_WEEKDAY[d.getDay()];
-export const weekdayShort = (w: Weekday): string => DAY_SHORT[w];
-
-const pad = (n: number): string => String(n).padStart(2, "0");
+export const weekdayShort = (w: Weekday): string => DAY_NAMES[JS_DAY_TO_WEEKDAY.indexOf(w)];
 
 const sortWeekdays = (days: Weekday[]): Weekday[] => WEEKDAYS.filter((w) => days.includes(w));
 
@@ -93,7 +83,7 @@ function parseUntil(v: string, start: Date): Date | null {
     if (Number.isNaN(instant.getTime())) return null;
     const secondsOfDay = (d: Date) => d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
     const dayShift = m[4] !== undefined && secondsOfDay(instant) < secondsOfDay(start) ? -1 : 0;
-    return new Date(instant.getFullYear(), instant.getMonth(), instant.getDate() + dayShift);
+    return addDays(instant, dayShift);
 }
 
 // Backend rejects UNTIL more than 50 years past the start; stay a little inside.
@@ -104,11 +94,11 @@ export const maxUntilDate = (start: Date): Date =>
 // Only WEEKLY can begin after `start`: the first BYDAY on/after it, in a week
 // (Monday-based, WKST=MO) that is a multiple of `interval` from start's week.
 export function firstOccurrenceDay(rec: Recurrence, start: Date): Date | null {
-    const day0 = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+    const day0 = startOfDay(start);
     if (rec.freq !== "WEEKLY") return day0;
     const startDow = (start.getDay() + 6) % 7; // Mon = 0
     for (let i = 0; i < 7 * rec.interval; i++) {
-        const d = new Date(day0.getFullYear(), day0.getMonth(), day0.getDate() + i);
+        const d = addDays(day0, i);
         const week = Math.floor((startDow + i) / 7);
         if (week % rec.interval === 0 && rec.byday.includes(weekdayOf(d))) return d;
     }
@@ -241,27 +231,16 @@ export function matchPreset(rec: Recurrence, start: Date): RepeatPreset | null {
     }
 }
 
-const monthDayLabel = (d: Date): string => `${MONTH_SHORT[d.getMonth()]} ${d.getDate()}`;
+const monthDayLabel = (d: Date): string => `${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
 
 // RFC 5545 skips months/years where the day doesn't exist (no clamping).
 const monthlySkipHint = (d: Date): string => (d.getDate() >= 29 ? " (skips shorter months)" : "");
 const yearlySkipHint = (d: Date): string => (d.getMonth() === 1 && d.getDate() === 29 ? " (leap years only)" : "");
 
 export function presetLabel(preset: RepeatPreset, start: Date): string {
-    switch (preset) {
-        case "none":
-            return "Does not repeat";
-        case "daily":
-            return "Daily";
-        case "weekdays":
-            return "Every weekday (Mon–Fri)";
-        case "weekly":
-            return `Weekly on ${DAY_LONG[weekdayOf(start)]}`;
-        case "monthly":
-            return `Monthly on day ${start.getDate()}${monthlySkipHint(start)}`;
-        case "yearly":
-            return `Yearly on ${monthDayLabel(start)}${yearlySkipHint(start)}`;
-    }
+    if (preset === "none") return "Does not repeat";
+    if (preset === "weekdays") return "Every weekday (Mon–Fri)";
+    return describeRecurrence(presetRecurrence(preset, start)!, start);
 }
 
 export function describeRecurrence(rec: Recurrence, start: Date): string {
@@ -274,7 +253,7 @@ export function describeRecurrence(rec: Recurrence, start: Date): string {
         case "WEEKLY": {
             const days = rec.byday.length ? sortWeekdays(rec.byday) : [weekdayOf(start)];
             // One day spelled out, matching the preset label ("Weekly on Monday").
-            const list = days.length === 1 ? DAY_LONG[days[0]] : days.map((d) => DAY_SHORT[d]).join(", ");
+            const list = days.length === 1 ? DAY_LONG[days[0]] : days.map(weekdayShort).join(", ");
             if (n === 1 && sameDays(days, WORKDAYS)) base = "Every weekday";
             else base = n === 1 ? `Weekly on ${list}` : `Every ${n} weeks on ${list}`;
             break;
