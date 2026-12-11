@@ -28,63 +28,53 @@ function parseFeature({ notes, ...f }: WithNotes<Feature>): Feature {
     };
 }
 
-async function getProjects(): Promise<Project[]> {
+export async function getProjects(): Promise<Project[]> {
     const raw = await api.get<Wire<Project>[]>("/projects");
     return raw.map(parseProject);
 }
 
-async function getNotes(project_id: string): Promise<string> {
-    const raw = await api.get<{ notes: string | null }>(`/projects/${project_id}/notes`);
+export async function getNotes(projectId: string): Promise<string> {
+    const raw = await api.get<{ notes: string | null }>(`/projects/${projectId}/notes`);
     return raw.notes ?? "";
 }
 
-async function addProject(title: string, description: string, type: string | null): Promise<Project> {
+export async function addProject(title: string, description: string, type: string | null): Promise<Project> {
     return parseProject(await api.post<Wire<Project>>("/projects", { title, description, type }));
 }
 
 // Resolves to the updated row.
-async function updateProject(id: string, data: ProjectUpdate): Promise<Project> {
+export async function updateProject(id: string, data: ProjectUpdate): Promise<Project> {
     return parseProject(await api.put<WithNotes<Project>>(`/projects/${id}`, data));
 }
 
-function deleteProject(id: string): Promise<unknown> {
+export function deleteProject(id: string): Promise<unknown> {
     return api.delete(`/projects/${id}`);
 }
 
-async function getFeatures(project_id: string): Promise<Feature[]> {
-    const raw = await api.get<WithNotes<Feature>[]>(`/projects/${project_id}/features`);
+export async function getFeatures(projectId: string): Promise<Feature[]> {
+    const raw = await api.get<WithNotes<Feature>[]>(`/projects/${projectId}/features`);
     return raw.map(parseFeature);
 }
 
 // Resolves to the created row.
-async function addFeature(project_id: string, name: string): Promise<Feature> {
-    return parseFeature(await api.post<WithNotes<Feature>>(`/projects/${project_id}/features`, { name }));
+export async function addFeature(projectId: string, name: string): Promise<Feature> {
+    return parseFeature(await api.post<WithNotes<Feature>>(`/projects/${projectId}/features`, { name }));
 }
 
 // One feature with its notes text ("" when null).
-async function getFeature(feature_id: string): Promise<{ feature: Feature; notes: string }> {
-    const raw = await api.get<WithNotes<Feature>>(`/features/${feature_id}`);
+export async function getFeature(featureId: string): Promise<{ feature: Feature; notes: string }> {
+    const raw = await api.get<WithNotes<Feature>>(`/features/${featureId}`);
     return { feature: parseFeature(raw), notes: raw.notes ?? "" };
 }
 
 // Resolves to the updated row.
-async function updateFeature(feature_id: string, data: { name?: string; notes?: string | null }): Promise<Feature> {
-    return parseFeature(await api.put<WithNotes<Feature>>(`/features/${feature_id}`, data));
+export async function updateFeature(
+    featureId: string,
+    data: { name?: string; notes?: string | null },
+): Promise<Feature> {
+    return parseFeature(await api.put<WithNotes<Feature>>(`/features/${featureId}`, data));
 }
 
-function deleteFeature(feature_id: string): Promise<unknown> {
-    return api.delete(`/features/${feature_id}`);
+export function deleteFeature(featureId: string): Promise<unknown> {
+    return api.delete(`/features/${featureId}`);
 }
-
-export {
-    getProjects,
-    getNotes,
-    addProject,
-    updateProject,
-    deleteProject,
-    getFeatures,
-    addFeature,
-    getFeature,
-    updateFeature,
-    deleteFeature,
-};
