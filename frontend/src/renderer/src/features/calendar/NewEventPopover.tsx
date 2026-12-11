@@ -2,6 +2,7 @@ import { ReactNode, RefObject, useEffect, useId, useRef, useState } from "react"
 import { Trash2 } from "lucide-react";
 import "@renderer/components/button.css";
 import "@renderer/components/select.css";
+import "./popover.css";
 import "@renderer/components/form.css";
 import "./newEventPopover.css";
 import { NewEventDraft } from "@renderer/types";
@@ -210,7 +211,7 @@ function NewEventPopover({
     return (
         <div
             ref={rootRef}
-            className="new-event-popover themed-scroll"
+            className="popover new-event-popover themed-scroll"
             style={{ left, top }}
             role="dialog"
             aria-label={onDelete ? "Edit event" : "New event"}

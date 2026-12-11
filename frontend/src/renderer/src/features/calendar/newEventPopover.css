@@ -1,18 +1,6 @@
 .new-event-popover {
-    position: fixed;
-    z-index: 100;
-    pointer-events: auto;
     width: 320px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    padding: 14px;
-    color: var(--text-primary);
     user-select: none;
-    /* Tall content (custom repeat section) scrolls instead of leaving the viewport. */
-    max-height: calc(100vh - 16px);
-    overflow-y: auto;
 }
 
 .new-event-popover form {

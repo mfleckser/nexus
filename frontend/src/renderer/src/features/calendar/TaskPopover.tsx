@@ -1,4 +1,5 @@
 import "@renderer/components/button.css";
+import "./popover.css";
 import "@renderer/components/taskCheck.css";
 import "@renderer/components/form.css";
 import "./taskPopover.css";
@@ -68,7 +69,7 @@ function TaskPopover({
     return (
         <div
             ref={rootRef}
-            className={`task-popover themed-scroll${done ? " done" : ""}`}
+            className={`popover task-popover themed-scroll${done ? " done" : ""}`}
             style={{ left, top }}
             role="dialog"
             aria-label={task.title}
