@@ -52,6 +52,13 @@ describe("customFormFrom / customFormToRecurrence", () => {
     it("drops weekdays for other frequencies", () => {
         expect(customFormToRecurrence({ ...defaultCustomForm(START), freq: "MONTHLY" }, START)?.byday).toEqual([]);
     });
+
+    it("keeps a rule's week start through edits of a weekly rule", () => {
+        const rec: Recurrence = { freq: "WEEKLY", interval: 2, byday: ["TU"], end: { type: "never" }, wkst: "SU" };
+        const form = customFormFrom(rec, START);
+        expect(customFormToRecurrence({ ...form, byday: ["TU", "SA"] }, START)?.wkst).toBe("SU");
+        expect(customFormToRecurrence({ ...form, freq: "DAILY" }, START)?.wkst).toBeUndefined();
+    });
 });
 
 describe("initialRepeatState", () => {

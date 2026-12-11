@@ -21,6 +21,10 @@ export type Recurrence = {
     // Monthly/yearly repeat on the start's day-of-month / month.
     byday: Weekday[];
     end: RecurrenceEnd;
+    // Day weeks are counted from, for every-n-weeks rules; unset = MO, the
+    // RFC 5545 default. The picker never picks one, but the backend writes
+    // one when it moves such a series, and it's kept through edits.
+    wkst?: Weekday;
 };
 
 export type RepeatPreset = "none" | "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
@@ -92,11 +96,11 @@ export const maxUntilDate = (start: Date): Date =>
 
 // Local day of the first occurrence (the backend snaps the series start to it).
 // Only WEEKLY can begin after `start`: the first BYDAY on/after it, in a week
-// (Monday-based, WKST=MO) that is a multiple of `interval` from start's week.
+// (starting on WKST) that is a multiple of `interval` from start's week.
 export function firstOccurrenceDay(rec: Recurrence, start: Date): Date | null {
     const day0 = startOfDay(start);
     if (rec.freq !== "WEEKLY") return day0;
-    const startDow = (start.getDay() + 6) % 7; // Mon = 0
+    const startDow = (start.getDay() - JS_DAY_TO_WEEKDAY.indexOf(rec.wkst ?? "MO") + 7) % 7; // days into its week
     for (let i = 0; i < 7 * rec.interval; i++) {
         const d = addDays(day0, i);
         const week = Math.floor((startDow + i) / 7);
@@ -111,6 +115,7 @@ export function buildRrule(rec: Recurrence): string {
     if (rec.freq === "WEEKLY" && rec.byday.length) parts.push(`BYDAY=${sortWeekdays(rec.byday).join(",")}`);
     if (rec.end.type === "until") parts.push(`UNTIL=${formatUntil(rec.end.date)}`);
     else if (rec.end.type === "count") parts.push(`COUNT=${rec.end.n}`);
+    if (rec.wkst) parts.push(`WKST=${rec.wkst}`);
     return parts.join(";");
 }
 
@@ -163,10 +168,8 @@ export function parseRrule(rrule: string, start: Date): Recurrence | null {
         if (freq !== "YEARLY") return null;
         if (parsePositiveInt(month) !== start.getMonth() + 1) return null;
     }
-    // WKST only changes results for multi-day, interval > 1 weekly rules; we
-    // never emit it, so only the default is representable.
     const wkst = fields.get("WKST");
-    if (wkst !== undefined && wkst !== "MO") return null;
+    if (wkst !== undefined && !isWeekday(wkst)) return null;
 
     const untilStr = fields.get("UNTIL");
     const countStr = fields.get("COUNT");
@@ -182,7 +185,9 @@ export function parseRrule(rrule: string, start: Date): Recurrence | null {
         end = { type: "count", n };
     }
 
-    return { freq, interval, byday, end };
+    const rec: Recurrence = { freq, interval, byday, end };
+    if (wkst && wkst !== "MO") rec.wkst = wkst;
+    return rec;
 }
 
 // Whether two RRULE bodies describe the same recurrence for an event starting

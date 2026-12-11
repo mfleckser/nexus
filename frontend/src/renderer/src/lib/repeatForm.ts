@@ -26,6 +26,8 @@ export type CustomRepeatForm = {
     endType: "never" | "until" | "count";
     until: string; // YYYY-MM-DD
     count: string;
+    // Not editable; carried over from the rule (see Recurrence).
+    wkst?: Weekday;
 };
 
 export function customFormFrom(rec: Recurrence, start: Date): CustomRepeatForm {
@@ -40,6 +42,7 @@ export function customFormFrom(rec: Recurrence, start: Date): CustomRepeatForm {
                 : new Date(start.getFullYear(), start.getMonth() + 1, start.getDate()),
         ),
         count: rec.end.type === "count" ? String(rec.end.n) : "10",
+        wkst: rec.wkst,
     };
 }
 
@@ -54,6 +57,7 @@ export function customFormToRecurrence(form: CustomRepeatForm, start: Date): Rec
         byday: form.freq === "WEEKLY" ? form.byday : [],
         end: { type: "never" },
     };
+    if (form.freq === "WEEKLY" && form.wkst) rec.wkst = form.wkst;
     if (form.endType === "until") {
         // Backend 400s on UNTIL > 50y and on rules with no occurrences at all.
         const date = parseDateInput(form.until);
