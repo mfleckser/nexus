@@ -1,0 +1,58 @@
+/* Feature row label: name, notes indicator, actions menu, rename form. */
+
+.kb-feature-name {
+    display: inline-flex;
+    overflow-wrap: break-word;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+/* Notes indicator next to a feature's name; opens its notes drawer. */
+.kb-feature-notes-btn {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    background: transparent;
+    border: none;
+    border-radius: var(--radius-sm);
+    color: var(--text-muted);
+    cursor: pointer;
+}
+
+.kb-feature-notes-btn:hover {
+    background: var(--bg-active);
+    color: var(--text-primary);
+}
+
+.kb-feature-notes-btn.open {
+    background: var(--accent-muted);
+    color: var(--accent);
+}
+
+/* Feature row — name + actions header */
+.kb-feature-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px;
+    width: 100%;
+}
+
+.kb-feature-label:hover .actions-menu-btn {
+    opacity: 1;
+}
+
+/* Inline edit-feature form — replaces the name within the row gutter */
+.kb-feature-edit-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 100%;
+}

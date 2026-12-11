@@ -24,9 +24,7 @@ function TaskDetailModal({ task, featureName, onEdit, onClose }: TaskDetailModal
                         <span className="td-sep">·</span>
                     </>
                 )}
-                <span className={`td-status td-status-${task.status}`}>
-                    {TASK_STATUS_LABELS[task.status] ?? task.status}
-                </span>
+                <span className={`td-status td-status-${task.status}`}>{TASK_STATUS_LABELS[task.status]}</span>
                 <span className="td-sep">·</span>
                 <span>{task.due_at ? `Due ${formatDueDisplay(task.due_at)}` : "No due date"}</span>
             </div>

@@ -6,11 +6,9 @@ import { useProjects } from "../useProjects";
 import useNow from "@renderer/hooks/useNow";
 import useReportError, { errorMessage } from "@renderer/hooks/useReportError";
 import { formatDueDisplay, formatRelativeTime } from "@renderer/lib/time";
+import useAutosave, { SaveStatus } from "@renderer/hooks/useAutosave";
 import { discardedNotes, unsavedNotes } from "./notesDrafts";
-
-const AUTOSAVE_DELAY = 800;
-
-type SaveStatus = "idle" | "saving" | "saved" | "error";
+import NotesEditor from "./NotesEditor";
 
 const STATUS_LABELS: Record<SaveStatus, string | null> = {
     idle: null,
@@ -33,74 +31,33 @@ function FeatureNotesDrawer({ feature, onClose }: FeatureNotesDrawerProps): Reac
     const now = useNow(60000);
     const featureId = feature.id;
 
-    // null until the notes load. After that the editor owns the text: saves never
-    // write the server's copy back into it.
-    const [draft, setDraft] = useState<string | null>(null);
     const [loadError, setLoadError] = useState<string | null>(null);
-    const [status, setStatus] = useState<SaveStatus>("idle");
-
-    // Save bookkeeping lives in refs so it keeps working after unmount (the close flush).
-    const draftRef = useRef<string | null>(null);
-    // The text the server has: from the load, then each successful save.
-    const savedRef = useRef<string | null>(null);
-    const savingRef = useRef(false);
-    const timerRef = useRef<number | null>(null);
     const panelRef = useRef<HTMLElement>(null);
-    const editorRef = useRef<HTMLTextAreaElement>(null);
-
-    // Saves the latest text if it differs from the server's. One request at a time,
-    // so an older text can't land after a newer one; a call made mid-save is picked
-    // up when that save finishes.
-    const save = useCallback(async () => {
-        if (timerRef.current !== null) {
-            clearTimeout(timerRef.current);
-            timerRef.current = null;
-        }
-        if (savingRef.current || discardedNotes.has(featureId)) return;
-        savingRef.current = true;
-        try {
-            let text = draftRef.current;
-            while (text !== null && text !== savedRef.current) {
-                setStatus("saving");
-                try {
-                    await updateFeatureNotes(featureId, text);
-                } catch (err) {
-                    unsavedNotes.set(featureId, { text: draftRef.current ?? text, base: savedRef.current ?? "" });
-                    setStatus("error");
-                    reportError("Couldn't save notes", err);
-                    return;
-                }
-                savedRef.current = text;
-                if (draftRef.current === text) {
-                    unsavedNotes.delete(featureId);
-                    setStatus("saved");
-                }
-                // Newer text with an autosave pending is left to that timer; otherwise
-                // (typed, then blur or close mid-save) save it now.
-                if (timerRef.current !== null) return;
-                text = draftRef.current;
-            }
-        } finally {
-            savingRef.current = false;
-        }
-    }, [featureId, updateFeatureNotes, reportError]);
+    const { draft, status, load, edit, flush, markUnsaved } = useAutosave(
+        (notes) => updateFeatureNotes(featureId, notes),
+        {
+            skip: () => discardedNotes.has(featureId),
+            onError: (err, text, base) => {
+                unsavedNotes.set(featureId, { text, base });
+                reportError("Couldn't save notes", err);
+            },
+            onSaved: () => unsavedNotes.delete(featureId),
+        },
+    );
 
     const fetchNotes = useCallback(() => {
         loadFeatureNotes(featureId)
             .then((notes) => {
-                savedRef.current = notes;
                 const unsaved = unsavedNotes.get(featureId);
-                const text = unsaved?.text ?? notes;
-                draftRef.current = text;
-                setDraft(text);
-                if (!unsaved || text === notes) return;
+                load(notes, unsaved?.text);
+                if (!unsaved || unsaved.text === notes) return;
                 if (unsaved.base === notes) {
                     // Retry a save that failed in an earlier drawer.
-                    void save();
+                    void flush();
                 } else {
                     // The notes changed on the server since: don't replace them unasked.
                     // The next edit or blur saves.
-                    setStatus("error");
+                    markUnsaved();
                     reportError(
                         "Restored unsaved notes",
                         "They've changed elsewhere since; saving replaces that version.",
@@ -108,22 +65,9 @@ function FeatureNotesDrawer({ feature, onClose }: FeatureNotesDrawerProps): Reac
                 }
             })
             .catch((err) => setLoadError(errorMessage(err)));
-    }, [featureId, loadFeatureNotes, save, reportError]);
+    }, [featureId, loadFeatureNotes, load, flush, markUnsaved, reportError]);
 
     useEffect(fetchNotes, [fetchNotes]);
-
-    // Flush pending edits when the drawer closes (on unmount only).
-    const saveRef = useRef(save);
-    useEffect(() => {
-        saveRef.current = save;
-    }, [save]);
-    useEffect(() => () => void saveRef.current(), []);
-
-    // Focus the editor once the text arrives, so typing (and Escape) work right away.
-    const loaded = draft !== null;
-    useEffect(() => {
-        if (loaded) editorRef.current?.focus();
-    }, [loaded]);
 
     // Escape closes the drawer, unless focus is in something else on the page (an
     // inline form, whose own Escape cancels it). Modals stop Escape before it
@@ -138,50 +82,6 @@ function FeatureNotesDrawer({ feature, onClose }: FeatureNotesDrawerProps): Reac
         window.addEventListener("keydown", onKeyDown);
         return () => window.removeEventListener("keydown", onKeyDown);
     }, [onClose]);
-
-    const handleChange = (value: string) => {
-        setDraft(value);
-        draftRef.current = value;
-        if (status === "saved") setStatus("idle");
-        if (timerRef.current !== null) clearTimeout(timerRef.current);
-        timerRef.current = window.setTimeout(() => {
-            timerRef.current = null;
-            void save();
-        }, AUTOSAVE_DELAY);
-    };
-
-    let body: React.JSX.Element;
-    if (draft !== null) {
-        body = (
-            <textarea
-                ref={editorRef}
-                className="fn-editor themed-scroll"
-                placeholder="Write feature notes…"
-                aria-label={`${feature.name} notes`}
-                value={draft}
-                onChange={(e) => handleChange(e.target.value)}
-                onBlur={() => void save()}
-            />
-        );
-    } else if (loadError) {
-        body = (
-            <div className="fn-loading fn-error" role="alert">
-                <span>Couldn&apos;t load notes: {loadError}</span>
-                <button
-                    type="button"
-                    className="fn-retry"
-                    onClick={() => {
-                        setLoadError(null);
-                        fetchNotes();
-                    }}
-                >
-                    Retry
-                </button>
-            </div>
-        );
-    } else {
-        body = <div className="fn-loading">Loading notes…</div>;
-    }
 
     const updatedAt = feature.notes_updated_at;
     const statusLabel = STATUS_LABELS[status];
@@ -213,7 +113,21 @@ function FeatureNotesDrawer({ feature, onClose }: FeatureNotesDrawerProps): Reac
                     <X size={16} />
                 </button>
             </div>
-            <div className="fn-body">{body}</div>
+            <div className="fn-body">
+                <NotesEditor
+                    draft={draft}
+                    loadError={loadError}
+                    onRetry={() => {
+                        setLoadError(null);
+                        fetchNotes();
+                    }}
+                    onChange={edit}
+                    onBlur={() => void flush()}
+                    label={`${feature.name} notes`}
+                    placeholder="Write feature notes…"
+                    autoFocus
+                />
+            </div>
         </aside>
     );
 }

@@ -1,32 +1,20 @@
 import "./taskForm.css";
 import { useState } from "react";
-
-export type TaskFormValues = {
-    title: string;
-    description: string | null;
-    dueAt: string | null;
-};
+import { Task } from "@renderer/types";
+import { toDatetimeLocal } from "@renderer/lib/time";
 
 type TaskFormProps = {
     submitLabel: string;
-    onSubmit: (values: TaskFormValues) => void;
+    // When editing: the form starts from this task's values.
+    task?: Task;
+    onSubmit: (values: Pick<Task, "title" | "description" | "due_at">) => void;
     onCancel: () => void;
-    initialTitle?: string;
-    initialDescription?: string;
-    initialDueAt?: string;
 };
 
-function TaskForm({
-    submitLabel,
-    onSubmit,
-    onCancel,
-    initialTitle = "",
-    initialDescription = "",
-    initialDueAt = "",
-}: TaskFormProps): React.JSX.Element {
-    const [title, setTitle] = useState(initialTitle);
-    const [description, setDescription] = useState(initialDescription);
-    const [dueAt, setDueAt] = useState(initialDueAt);
+function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): React.JSX.Element {
+    const [title, setTitle] = useState(task?.title ?? "");
+    const [description, setDescription] = useState(task?.description ?? "");
+    const [dueAt, setDueAt] = useState(toDatetimeLocal(task?.due_at ?? null));
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -34,8 +22,9 @@ function TaskForm({
         if (!trimmed) return;
         onSubmit({
             title: trimmed,
-            description: description.trim() ? description.trim() : null,
-            dueAt: dueAt ? dueAt : null,
+            description: description.trim() || null,
+            // An offset-less datetime-local value parses as local time.
+            due_at: dueAt ? new Date(dueAt) : null,
         });
     };
 

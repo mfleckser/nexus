@@ -1,9 +1,11 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, ReactNode } from "react";
 import * as projectsApi from "@renderer/features/projects/projects.api";
 import { Feature, Project } from "@renderer/types";
 import useNow from "@renderer/hooks/useNow";
+import useLatest from "@renderer/hooks/useLatest";
 import useReportError from "@renderer/hooks/useReportError";
-import { sameSet } from "@renderer/lib/collections";
+import useSyncedList from "@renderer/hooks/useSyncedList";
+import { upsertById } from "@renderer/lib/collections";
 
 type ProjectsContextValue = {
     projects: Project[];
@@ -15,114 +17,71 @@ type ProjectsContextValue = {
     // Optimistic; rolls back and rethrows on failure.
     deleteProject: (id: string) => Promise<void>;
 
-    notesByProjectId: Record<string, string>;
-    loadNotes: (project_id: string) => Promise<void>;
-    updateNotes: (project_id: string, notes: string) => Promise<void>;
+    // Notes text isn't kept here (the notes panel owns it); save it with updateProject.
+    loadProjectNotes: (projectId: string) => Promise<string>;
 
     featuresByProjectId: Record<string, Feature[]>;
-    loadFeatures: (project_id: string) => Promise<void>;
-    addFeature: (project_id: string, name: string) => Promise<void>;
+    loadFeatures: (projectId: string) => Promise<void>;
+    addFeature: (projectId: string, name: string) => Promise<void>;
     // Optimistic; rolls back and rethrows on failure.
-    renameFeature: (feature_id: string, name: string) => Promise<void>;
+    renameFeature: (featureId: string, name: string) => Promise<void>;
     // Optimistic; rolls back and rethrows on failure.
-    deleteFeature: (feature_id: string) => Promise<void>;
+    deleteFeature: (featureId: string) => Promise<void>;
     // Feature notes text isn't kept here (the notes drawer owns it); these keep the
     // loaded feature's notes_updated_at / has_notes current.
-    loadFeatureNotes: (feature_id: string) => Promise<string>;
-    updateFeatureNotes: (feature_id: string, notes: string) => Promise<void>;
+    loadFeatureNotes: (featureId: string) => Promise<string>;
+    updateFeatureNotes: (featureId: string, notes: string) => Promise<void>;
 };
 
 const ProjectsContext = createContext<ProjectsContextValue | null>(null);
 
 export function ProjectsProvider({ children }: { children: ReactNode }) {
-    const [projects, setProjects] = useState<Project[]>([]);
+    const { rows: projects, refresh, add, update, remove } = useSyncedList(projectsApi.getProjects);
     const [projectsLoaded, setProjectsLoaded] = useState(false);
     const [featuresByProjectId, setFeaturesByProjectId] = useState<Record<string, Feature[]>>({});
-    const [notesByProjectId, setNotesByProjectId] = useState<Record<string, string>>({});
     const now = useNow(600000);
     const reportError = useReportError();
-    // Latest state, for rollback snapshots taken inside stable callbacks.
-    const projectsRef = useRef(projects);
-    const featuresRef = useRef(featuresByProjectId);
-    useEffect(() => {
-        projectsRef.current = projects;
-        featuresRef.current = featuresByProjectId;
-    }, [projects, featuresByProjectId]);
+    // For rollback snapshots taken inside stable callbacks.
+    const featuresRef = useLatest(featuresByProjectId);
 
     useEffect(() => {
-        projectsApi
-            .getProjects()
-            .then((fresh) => setProjects((prev) => (sameSet(fresh, prev) ? prev : fresh)))
+        refresh()
             .catch((err) => reportError("Couldn't refresh projects", err))
             .finally(() => setProjectsLoaded(true));
-    }, [now, reportError]);
+    }, [now, refresh, reportError]);
 
-    const replaceProject = useCallback((saved: Project) => {
-        setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-    }, []);
-
-    const addProject = useCallback(async (title: string, description: string, type: string | null) => {
-        const created = await projectsApi.addProject(title, description, type);
-        setProjects(await projectsApi.getProjects());
-        return created;
-    }, []);
+    const addProject = useCallback(
+        (title: string, description: string, type: string | null) =>
+            add(() => projectsApi.addProject(title, description, type)),
+        [add],
+    );
 
     const updateProject = useCallback(
-        async (id: string, data: projectsApi.ProjectUpdate) => {
-            replaceProject(await projectsApi.updateProject(id, data));
-        },
-        [replaceProject],
+        (id: string, data: projectsApi.ProjectUpdate) => update(id, () => projectsApi.updateProject(id, data)),
+        [update],
     );
 
-    const deleteProject = useCallback(async (id: string) => {
-        const snapshot = projectsRef.current;
-        setProjects((prev) => prev.filter((p) => p.id !== id));
-        try {
-            await projectsApi.deleteProject(id);
-        } catch (err) {
-            const before = snapshot.find((p) => p.id === id);
-            if (before) setProjects((prev) => (prev.some((p) => p.id === id) ? prev : [...prev, before]));
-            throw err;
-        }
+    const deleteProject = useCallback((id: string) => remove(id, () => projectsApi.deleteProject(id)), [remove]);
+
+    const loadFeatures = useCallback(async (projectId: string) => {
+        const features = await projectsApi.getFeatures(projectId);
+        setFeaturesByProjectId((prev) => ({ ...prev, [projectId]: features }));
     }, []);
 
-    const loadNotes = useCallback(async (project_id: string) => {
-        const notes = await projectsApi.getNotes(project_id);
-        setNotesByProjectId((prev) => ({ ...prev, [project_id]: notes }));
+    const addFeature = useCallback(async (projectId: string, name: string) => {
+        const created = await projectsApi.addFeature(projectId, name);
+        setFeaturesByProjectId((prev) => ({ ...prev, [projectId]: upsertById(prev[projectId] ?? [], created) }));
     }, []);
-
-    // The PUT returns the updated row, so only this project is refreshed.
-    const updateNotes = useCallback(
-        async (project_id: string, notes: string) => {
-            const saved = await projectsApi.updateProject(project_id, { notes });
-            setNotesByProjectId((prev) => ({ ...prev, [project_id]: notes }));
-            replaceProject(saved);
-        },
-        [replaceProject],
-    );
-
-    const loadFeatures = useCallback(async (project_id: string) => {
-        const features = await projectsApi.getFeatures(project_id);
-        setFeaturesByProjectId((prev) => ({ ...prev, [project_id]: features }));
-    }, []);
-
-    const addFeature = useCallback(
-        async (project_id: string, name: string) => {
-            await projectsApi.addFeature(project_id, name);
-            await loadFeatures(project_id);
-        },
-        [loadFeatures],
-    );
 
     // Replace a feature wherever it's loaded; `when` guards against clobbering a
     // newer value (a later rename or a refetch).
     const patchFeature = useCallback(
-        (feature_id: string, next: (f: Feature) => Feature, when: (f: Feature) => boolean = () => true) =>
+        (featureId: string, next: (f: Feature) => Feature, when: (f: Feature) => boolean = () => true) =>
             setFeaturesByProjectId((prev) => {
                 const out = { ...prev };
-                for (const [project_id, list] of Object.entries(prev)) {
-                    if (list.some((f) => f.id === feature_id && when(f))) {
-                        out[project_id] = list.map((f) => (f.id === feature_id ? next(f) : f));
+                for (const [projectId, list] of Object.entries(prev)) {
+                    if (list.some((f) => f.id === featureId && when(f))) {
+                        out[projectId] = list.map((f) => (f.id === featureId ? next(f) : f));
                     }
                 }
                 return out;
@@ -131,15 +90,15 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     );
 
     const renameFeature = useCallback(
-        async (feature_id: string, name: string) => {
+        async (featureId: string, name: string) => {
             const patch = (next: (f: Feature) => Feature, when?: (f: Feature) => boolean) =>
-                patchFeature(feature_id, next, when);
+                patchFeature(featureId, next, when);
             const before = Object.values(featuresRef.current)
                 .flat()
-                .find((f) => f.id === feature_id);
+                .find((f) => f.id === featureId);
             patch((f) => ({ ...f, name }));
             try {
-                const saved = await projectsApi.updateFeature(feature_id, { name });
+                const saved = await projectsApi.updateFeature(featureId, { name });
                 patch(() => saved);
             } catch (err) {
                 // Only the name: a notes save may have landed meanwhile.
@@ -151,7 +110,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
                 throw err;
             }
         },
-        [patchFeature],
+        [featuresRef, patchFeature],
     );
 
     // Only the notes fields are patched, so an in-flight rename isn't undone.
@@ -162,8 +121,8 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     );
 
     const loadFeatureNotes = useCallback(
-        async (feature_id: string) => {
-            const { feature, notes } = await projectsApi.getFeature(feature_id);
+        async (featureId: string) => {
+            const { feature, notes } = await projectsApi.getFeature(featureId);
             patchNotesFields(feature);
             return notes;
         },
@@ -171,38 +130,41 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
     );
 
     const updateFeatureNotes = useCallback(
-        async (feature_id: string, notes: string) => {
-            patchNotesFields(await projectsApi.updateFeature(feature_id, { notes }));
+        async (featureId: string, notes: string) => {
+            patchNotesFields(await projectsApi.updateFeature(featureId, { notes }));
         },
         [patchNotesFields],
     );
 
-    const deleteFeature = useCallback(async (feature_id: string) => {
-        const snapshot = featuresRef.current;
-        const project_id = Object.keys(snapshot).find((p) => snapshot[p].some((f) => f.id === feature_id));
-        if (project_id) {
-            setFeaturesByProjectId((prev) => ({
-                ...prev,
-                [project_id]: (prev[project_id] ?? []).filter((f) => f.id !== feature_id),
-            }));
-        }
-        try {
-            await projectsApi.deleteFeature(feature_id);
-        } catch (err) {
-            // Re-insert just this feature so features added meanwhile survive.
-            const before = project_id ? snapshot[project_id].find((f) => f.id === feature_id) : undefined;
-            if (project_id && before) {
-                setFeaturesByProjectId((prev) => {
-                    const current = prev[project_id] ?? [];
-                    if (current.some((f) => f.id === feature_id)) return prev;
-                    const order = snapshot[project_id].map((f) => f.id);
-                    const restored = [...current, before].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-                    return { ...prev, [project_id]: restored };
-                });
+    const deleteFeature = useCallback(
+        async (featureId: string) => {
+            const snapshot = featuresRef.current;
+            const projectId = Object.keys(snapshot).find((p) => snapshot[p].some((f) => f.id === featureId));
+            if (projectId) {
+                setFeaturesByProjectId((prev) => ({
+                    ...prev,
+                    [projectId]: (prev[projectId] ?? []).filter((f) => f.id !== featureId),
+                }));
             }
-            throw err;
-        }
-    }, []);
+            try {
+                await projectsApi.deleteFeature(featureId);
+            } catch (err) {
+                // Re-insert just this feature so features added meanwhile survive.
+                const before = projectId ? snapshot[projectId].find((f) => f.id === featureId) : undefined;
+                if (projectId && before) {
+                    setFeaturesByProjectId((prev) => {
+                        const current = prev[projectId] ?? [];
+                        if (current.some((f) => f.id === featureId)) return prev;
+                        const order = snapshot[projectId].map((f) => f.id);
+                        const restored = [...current, before].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+                        return { ...prev, [projectId]: restored };
+                    });
+                }
+                throw err;
+            }
+        },
+        [featuresRef],
+    );
 
     const value = useMemo(
         () => ({
@@ -211,9 +173,7 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
             addProject,
             updateProject,
             deleteProject,
-            notesByProjectId,
-            loadNotes,
-            updateNotes,
+            loadProjectNotes: projectsApi.getNotes,
             featuresByProjectId,
             loadFeatures,
             addFeature,
@@ -228,9 +188,6 @@ export function ProjectsProvider({ children }: { children: ReactNode }) {
             addProject,
             updateProject,
             deleteProject,
-            notesByProjectId,
-            loadNotes,
-            updateNotes,
             featuresByProjectId,
             loadFeatures,
             addFeature,

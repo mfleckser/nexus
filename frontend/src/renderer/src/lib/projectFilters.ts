@@ -9,12 +9,11 @@ export const UNTYPED = "__untyped__";
 export const NO_STATUS = "none";
 export const NOT_ARCHIVED = "not-archived";
 
-export type ProjectTypeFilter = string; // "all" | UNTYPED | a type name
 export type ProjectStatusFilter = "all" | typeof NOT_ARCHIVED | typeof NO_STATUS | ProjectStatus;
 
 export type ProjectListView = {
     sort: ProjectSort;
-    type: ProjectTypeFilter;
+    type: string; // "all" | UNTYPED | a type name
     status: ProjectStatusFilter;
 };
 
@@ -30,9 +29,16 @@ export const SORT_OPTIONS: { value: ProjectSort; label: string }[] = [
     { value: "oldest", label: "Oldest" },
 ];
 
-const STATUS_FILTERS: ProjectStatusFilter[] = ["all", NOT_ARCHIVED, NO_STATUS, ...PROJECT_STATUSES];
+export const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-function matchesType(p: Project, type: ProjectTypeFilter): boolean {
+export const STATUS_OPTIONS: { value: ProjectStatusFilter; label: string }[] = [
+    { value: NOT_ARCHIVED, label: "Not archived" },
+    { value: "all", label: "All statuses" },
+    ...PROJECT_STATUSES.map((s) => ({ value: s, label: capitalize(s) })),
+    { value: NO_STATUS, label: "No status" },
+];
+
+function matchesType(p: Project, type: string): boolean {
     if (type === "all") return true;
     if (type === UNTYPED) return !p.type;
     return p.type === type;
@@ -47,7 +53,7 @@ function matchesStatus(p: Project, status: ProjectStatusFilter): boolean {
 
 function matchesSearch(p: Project, needle: string): boolean {
     if (!needle) return true;
-    return p.title.toLowerCase().includes(needle) || (p.description ?? "").toLowerCase().includes(needle);
+    return p.title.toLowerCase().includes(needle) || p.description.toLowerCase().includes(needle);
 }
 
 const COMPARATORS: Record<ProjectSort, (a: Project, b: Project) => number> = {
@@ -97,7 +103,7 @@ export function parseView(raw: string | null): ProjectListView {
     return {
         sort: SORT_OPTIONS.some((o) => o.value === v.sort) ? (v.sort as ProjectSort) : DEFAULT_VIEW.sort,
         type: typeof v.type === "string" && v.type ? v.type : DEFAULT_VIEW.type,
-        status: STATUS_FILTERS.includes(v.status as ProjectStatusFilter)
+        status: STATUS_OPTIONS.some((o) => o.value === v.status)
             ? (v.status as ProjectStatusFilter)
             : DEFAULT_VIEW.status,
     };
