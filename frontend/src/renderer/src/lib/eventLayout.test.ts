@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { layoutDays, overlapsRange, Timed } from "./eventLayout";
+import { local } from "./testDates";
 
 type Item = Timed & { id: string };
 
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 // Items on 2026-09-30 (a Wednesday) by "HH:MM" strings.
 const at = (hhmm: string): Date => {
     const [h, m] = hhmm.split(":").map(Number);

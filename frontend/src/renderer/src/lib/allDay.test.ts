@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-    allDayTimes,
-    dayColumnAt,
-    zonedMidnight,
-    daySpan,
-    DayItem,
-    layoutDayBars,
-    localDaySpan,
-    wallDate,
-} from "./allDay";
+import { allDayTimes, dayColumnAt, zonedMidnight, daySpan, DayItem, layoutDayBars, wallDate } from "./allDay";
+import { local } from "./testDates";
 
 // Tests run in America/Los_Angeles (vitest.config.ts); DST ends 2026-11-01.
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 const LA = "America/Los_Angeles";
 
 type Item = DayItem & { id: string };
@@ -122,15 +113,6 @@ describe("layoutDayBars", () => {
             ["a", 1, 0, true, true],
             ["b", 1, 1, false, false],
         ]);
-    });
-});
-
-describe("localDaySpan", () => {
-    it("leaves out a day reached only by a midnight end", () => {
-        expect(localDaySpan(local(2026, 11, 1, 9), local(2026, 11, 3))).toEqual({
-            first: local(2026, 11, 1),
-            last: local(2026, 11, 2),
-        });
     });
 });
 

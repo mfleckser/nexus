@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { customFormFrom, customFormToRecurrence, defaultCustomForm, initialRepeatState } from "./repeatForm";
 import { Recurrence } from "./rrule";
-
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
+import { local } from "./testDates";
 
 // Wednesday 2026-09-30, 10:00 local.
 const START = local(2026, 9, 30, 10);

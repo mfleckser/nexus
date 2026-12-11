@@ -11,9 +11,9 @@ import {
     Recurrence,
     sameRrule,
 } from "./rrule";
+import { local } from "./testDates";
 
 // Runs in America/Los_Angeles (vitest.config.ts).
-const local = (y: number, mo: number, d: number, h = 0, mi = 0, s = 0): Date => new Date(y, mo - 1, d, h, mi, s);
 
 // Wednesday 2026-09-30, 10:00 local.
 const START = local(2026, 9, 30, 10);
