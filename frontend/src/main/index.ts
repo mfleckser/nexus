@@ -96,10 +96,7 @@ app.whenReady().then(() => {
         optimizer.watchWindowShortcuts(window);
     });
 
-    ipcMain.handle("apiGet", (_, path: unknown) => apiRequest("get", path));
-    ipcMain.handle("apiPost", (_, path: unknown, body: unknown) => apiRequest("post", path, body));
-    ipcMain.handle("apiPut", (_, path: unknown, body: unknown) => apiRequest("put", path, body));
-    ipcMain.handle("apiDelete", (_, path: unknown) => apiRequest("delete", path));
+    ipcMain.handle("api", (_, method: unknown, path: unknown, body: unknown) => apiRequest(method, path, body));
 
     createWindow();
 

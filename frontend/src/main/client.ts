@@ -1,5 +1,5 @@
-import axios, { AxiosError, Method } from "axios";
-import type { ApiResult } from "../shared/ipc";
+import axios, { AxiosError } from "axios";
+import type { ApiMethod, ApiResult } from "../shared/ipc";
 
 // Backend location + token come from frontend/.env (see .env.example) and are
 // baked into the main-process build; the renderer never sees them.
@@ -15,6 +15,9 @@ const client = axios.create({
     allowAbsoluteUrls: false,
 });
 
+const METHODS: ApiMethod[] = ["get", "post", "put", "delete"];
+const isApiMethod = (method: unknown): method is ApiMethod => METHODS.includes(method as ApiMethod);
+
 // API paths are backend-relative ("/tasks", "/events/<id>?scope=all").
 function isApiPath(path: unknown): path is string {
     return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !path.includes("\\");
@@ -29,27 +32,24 @@ function errorResult(err: unknown): ApiResult {
                 body && typeof body === "object" && "error" in body && typeof body.error === "string"
                     ? body.error
                     : null;
-            const status = err.response.status;
+            const { status, statusText } = err.response;
             return {
                 ok: false,
-                status,
-                message:
-                    backendMessage ??
-                    `Request failed (${status}${err.response.statusText ? ` ${err.response.statusText}` : ""})`,
+                message: backendMessage ?? `Request failed (${status}${statusText ? ` ${statusText}` : ""})`,
             };
         }
         if (err.code === AxiosError.ECONNABORTED || err.code === AxiosError.ETIMEDOUT) {
-            return { ok: false, status: null, message: "The backend took too long to respond" };
+            return { ok: false, message: "The backend took too long to respond" };
         }
-        return { ok: false, status: null, message: `Can't reach the backend at ${BASE_URL}` };
+        return { ok: false, message: `Can't reach the backend at ${BASE_URL}` };
     }
-    return { ok: false, status: null, message: err instanceof Error ? err.message : String(err) };
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
 }
 
-export async function apiRequest(method: Method, path: unknown, body?: unknown): Promise<ApiResult> {
-    if (!isApiPath(path)) {
-        return { ok: false, status: null, message: `Invalid API path: ${String(path)}` };
-    }
+// Arguments come from the renderer over IPC, so they're checked here.
+export async function apiRequest(method: unknown, path: unknown, body?: unknown): Promise<ApiResult> {
+    if (!isApiMethod(method)) return { ok: false, message: `Invalid API method: ${String(method)}` };
+    if (!isApiPath(path)) return { ok: false, message: `Invalid API path: ${String(path)}` };
     try {
         const res = await client.request({ method, url: path, data: body });
         return { ok: true, data: res.data };
