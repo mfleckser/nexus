@@ -1,8 +1,7 @@
 import { useRef, useState } from "react";
 import { CircleCheck, Repeat } from "lucide-react";
-import { EventUpdate } from "@renderer/features/calendar/events.api";
 import { CalendarEvent, NewEventDraft, Task } from "@renderer/types";
-import useEventEditor from "@renderer/features/calendar/useEventEditor";
+import useEventEditor, { timesUpdate } from "@renderer/features/calendar/useEventEditor";
 import { categoryColor } from "@renderer/features/calendar/categories";
 import { EVENT_HEADER_PX, MIN_EVENT_MINUTES, PX_PER_MIN, SLOT_MINUTES } from "@renderer/features/calendar/constants";
 import {
@@ -95,15 +94,11 @@ function EventChip({ segment, dayCount, linkedTasks }: EventChipProps): React.JS
 
     const compact = (box.endMin - box.startMin) * PX_PER_MIN < EVENT_HEADER_PX;
 
-    // Drag/resize result. Only changed fields are sent; a drop back onto the
+    // Drag/resize result. Only changed ends are sent; a drop back onto the
     // same slot sends nothing.
     function commitTimes(start: Date, end: Date): void {
-        const data: EventUpdate = {};
-        if (start.getTime() !== event.start_at.getTime()) data.start_at = start;
-        if (end.getTime() !== event.end_at.getTime()) data.end_at = end;
-        if (!Object.keys(data).length) return;
-        // A series edited from this occurrence becomes timed like it (see timesUpdate).
-        if (isOccurrence) data.all_day = false;
+        const data = timesUpdate(event, start, end, false);
+        if (!("start_at" in data) && !("end_at" in data)) return;
         if (isOccurrence) setPreview({ start, end });
         requestUpdate(data);
     }

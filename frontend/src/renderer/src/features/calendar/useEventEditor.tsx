@@ -27,13 +27,19 @@ export function formTimes(event: CalendarEvent): { start_at: Date; end_at: Date 
 
 // Update moving `event` to [start_at, end_at), all-day or not. All-day
 // times come in as the viewer's local midnights and are re-anchored to the
-// event's own timezone, which stays as it is. all_day is sent when it
-// changes, and always for an occurrence: a series edited from one takes that
-// occurrence's kind.
+// event's own timezone, which stays as it is. A timed event that stays timed
+// sends only the ends that moved (none: nothing to send but all_day). all_day
+// is sent when it changes, and always for an occurrence: a series edited
+// from one takes that occurrence's kind.
 export function timesUpdate(event: CalendarEvent, start_at: Date, end_at: Date, all_day: boolean): EventUpdate {
-    const data: EventUpdate = all_day
-        ? { start_at: zonedMidnight(start_at, event.timezone), end_at: zonedMidnight(end_at, event.timezone) }
-        : { start_at, end_at };
+    const data: EventUpdate = {};
+    if (all_day) {
+        data.start_at = zonedMidnight(start_at, event.timezone);
+        data.end_at = zonedMidnight(end_at, event.timezone);
+    } else {
+        if (event.all_day || start_at.getTime() !== event.start_at.getTime()) data.start_at = start_at;
+        if (event.all_day || end_at.getTime() !== event.end_at.getTime()) data.end_at = end_at;
+    }
     if (all_day !== (event.all_day === true) || event.recurring_event_id !== null) data.all_day = all_day;
     return data;
 }
@@ -128,15 +134,7 @@ export default function useEventEditor(
             draft.all_day !== allDay ||
             draft.start_at.getTime() !== shown.start_at.getTime() ||
             draft.end_at.getTime() !== shown.end_at.getTime();
-        if (timesChanged) {
-            const times = timesUpdate(event, draft.start_at, draft.end_at, draft.all_day);
-            // A timed edit that keeps the kind sends only the moved ends.
-            if (!draft.all_day && !allDay) {
-                if (draft.start_at.getTime() === event.start_at.getTime()) delete times.start_at;
-                if (draft.end_at.getTime() === event.end_at.getTime()) delete times.end_at;
-            }
-            data = { ...data, ...times };
-        }
+        if (timesChanged) data = { ...data, ...timesUpdate(event, draft.start_at, draft.end_at, draft.all_day) };
         // Only send rrule when the picker changed it: an unchanged rule must not
         // be rewritten (the backend treats an rrule change as a series reshape).
         // Compared semantically — the picker may re-emit an equivalent rule in
