@@ -11,7 +11,8 @@ import { Link } from "react-router-dom";
 import { Task, TaskStatus } from "@renderer/types";
 import useNow from "@renderer/hooks/useNow";
 import TaskForm from "@renderer/components/TaskForm";
-import { calendarDaysBetween, formatDueDisplay } from "@renderer/lib/time";
+import { formatDueDisplay } from "@renderer/lib/time";
+import { TaskGroup as TaskGroupKey, taskGroup } from "@renderer/lib/taskGroups";
 import { timeBlockSummary } from "@renderer/lib/timeBlocks";
 import useReportError from "@renderer/hooks/useReportError";
 import { TaskUpdate } from "@renderer/features/tasks/tasks.api";
@@ -114,7 +115,7 @@ function TaskRowContents({
     };
 
     return (
-        <div className="task-row-contents" onClick={(e) => e.stopPropagation()}>
+        <div className="task-row-contents">
             {editing ? (
                 <TaskForm
                     submitLabel="Save"
@@ -204,26 +205,28 @@ function TaskRowContents({
     );
 }
 
+const GROUPS: { key: TaskGroupKey; name: string; startClosed?: boolean }[] = [
+    { key: "overdue", name: "Overdue" },
+    { key: "today", name: "Today" },
+    { key: "week", name: "This Week", startClosed: true },
+    { key: "future", name: "Future", startClosed: true },
+    { key: "none", name: "No Due Date" },
+];
+
 type TaskGroupProps = {
     name: string;
-    filterFunc: (t: Task) => boolean;
+    tasks: Task[];
     expandedId: string | null;
     setExpandedId: (id: string | null) => void;
     startClosed?: boolean;
 };
 
-function TaskGroup({
-    name,
-    filterFunc,
-    expandedId,
-    setExpandedId,
-    startClosed = false,
-}: TaskGroupProps): React.JSX.Element {
-    const { tasks, updateTask, deleteTask } = useTasks();
+function TaskGroup({ name, tasks, expandedId, setExpandedId, startClosed = false }: TaskGroupProps): React.JSX.Element {
+    const { updateTask, deleteTask } = useTasks();
     const reportError = useReportError();
     const [showTasks, setShowTasks] = useState(!startClosed);
 
-    const filtered = tasks.filter(filterFunc).toSorted((a, b) => a.created_at.getTime() - b.created_at.getTime());
+    const sorted = tasks.toSorted((a, b) => a.created_at.getTime() - b.created_at.getTime());
 
     return (
         <div className={`task-group${showTasks ? "" : " collapsed"}`}>
@@ -235,11 +238,11 @@ function TaskGroup({
             >
                 <span className="task-group-caret" aria-hidden />
                 <span className="task-group-name">{name}</span>
-                <span className="task-group-count">{filtered.length}</span>
+                <span className="task-group-count">{sorted.length}</span>
             </button>
             {showTasks && (
                 <div className="task-group-list">
-                    {filtered.map((t) => (
+                    {sorted.map((t) => (
                         <TaskRow
                             key={t.id}
                             task={t}
@@ -257,7 +260,7 @@ function TaskGroup({
                             }}
                         />
                     ))}
-                    {filtered.length === 0 && <div className="task-group-empty">No tasks</div>}
+                    {sorted.length === 0 && <div className="task-group-empty">No tasks</div>}
                 </div>
             )}
         </div>
@@ -265,7 +268,7 @@ function TaskGroup({
 }
 
 function TaskView(): React.JSX.Element {
-    const { addTask } = useTasks();
+    const { tasks, addTask } = useTasks();
     const reportError = useReportError();
     const { projects } = useProjects();
     const [showForm, setShowForm] = useState(false);
@@ -273,10 +276,10 @@ function TaskView(): React.JSX.Element {
     const [expandedId, setExpandedId] = useState<string | null>(null);
 
     const hiddenProjectIds = new Set(projects.filter((p) => !p.show_tasks_in_main_view).map((p) => p.id));
-    const visible = (t: Task) => t.project_id === null || !hiddenProjectIds.has(t.project_id);
-
-    // Calendar days from today to the due date (0 = due today, or no due date).
-    const getDaysDiff = (task: Task) => (task.due_at === null ? 0 : calendarDaysBetween(now, task.due_at));
+    const groups = Map.groupBy(
+        tasks.filter((t) => t.project_id === null || !hiddenProjectIds.has(t.project_id)),
+        (t) => taskGroup(t, now),
+    );
 
     return (
         <div id="task-container">
@@ -302,44 +305,16 @@ function TaskView(): React.JSX.Element {
                     />
                 )}
                 <div className="task-list themed-scroll">
-                    <TaskGroup
-                        name="Overdue"
-                        filterFunc={(t) =>
-                            visible(t) && t.due_at !== null && getDaysDiff(t) < 0 && t.status !== "complete"
-                        }
-                        expandedId={expandedId}
-                        setExpandedId={setExpandedId}
-                    />
-                    <TaskGroup
-                        name="Today"
-                        filterFunc={(t) => visible(t) && t.due_at !== null && getDaysDiff(t) === 0}
-                        expandedId={expandedId}
-                        setExpandedId={setExpandedId}
-                    />
-                    <TaskGroup
-                        name="This Week"
-                        filterFunc={(t) => {
-                            if (!visible(t) || t.due_at === null) return false;
-                            const diff = getDaysDiff(t);
-                            return diff >= 1 && diff <= 7;
-                        }}
-                        expandedId={expandedId}
-                        setExpandedId={setExpandedId}
-                        startClosed
-                    />
-                    <TaskGroup
-                        name="Future"
-                        filterFunc={(t) => visible(t) && getDaysDiff(t) > 7}
-                        expandedId={expandedId}
-                        setExpandedId={setExpandedId}
-                        startClosed
-                    />
-                    <TaskGroup
-                        name="No Due Date"
-                        filterFunc={(t) => visible(t) && t.due_at === null && t.status != "complete"}
-                        expandedId={expandedId}
-                        setExpandedId={setExpandedId}
-                    />
+                    {GROUPS.map((g) => (
+                        <TaskGroup
+                            key={g.key}
+                            name={g.name}
+                            tasks={groups.get(g.key) ?? []}
+                            expandedId={expandedId}
+                            setExpandedId={setExpandedId}
+                            startClosed={g.startClosed}
+                        />
+                    ))}
                 </div>
             </div>
         </div>
