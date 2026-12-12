@@ -78,29 +78,26 @@ def check_bool(fields: dict, name: str, nullable: bool = True):
     _check(fields, name, nullable, lambda v: isinstance(v, bool), "a boolean")
 
 
-def _is_instant(value) -> bool:
-    try:
-        parse_instant(value)
-    except ValidationError:
-        return False
-    return True
+def _parses(parse):
+    """A `valid` check for _check from a parser raising ValidationError."""
+
+    def valid(value) -> bool:
+        try:
+            parse(value)
+        except ValidationError:
+            return False
+        return True
+
+    return valid
 
 
 def check_instant(fields: dict, name: str, nullable: bool = True):
-    _check(fields, name, nullable, _is_instant, "an ISO-8601 timestamp")
+    _check(fields, name, nullable, _parses(parse_instant), "an ISO-8601 timestamp")
 
 
 def check_choice(fields: dict, name: str, choices, nullable: bool = False):
     _check(fields, name, nullable, lambda v: v in choices, f"one of {', '.join(choices)}")
 
 
-def _is_zone(value) -> bool:
-    try:
-        get_zone(value)
-    except ValidationError:
-        return False
-    return True
-
-
-def check_timezone(fields: dict, name: str = "timezone"):
-    _check(fields, name, False, _is_zone, "an IANA timezone name")
+def check_timezone(fields: dict):
+    _check(fields, "timezone", False, _parses(get_zone), "an IANA timezone name")

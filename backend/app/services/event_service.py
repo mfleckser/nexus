@@ -75,6 +75,7 @@ def _load_events(start: str, end: str):
             supabase.table("events")
             .select("recurring_event_id,original_start_at")
             .in_("recurring_event_id", [m["id"] for m in masters])
+            .lt("original_start_at", end)
             .execute()
         ).data
         for r in rows:
@@ -82,7 +83,7 @@ def _load_events(start: str, end: str):
 
     events = []
     for m in masters:
-        excluded = overridden.get(m["id"], set()) | {parse_instant(x) for x in m["exdates"] or []}
+        excluded = overridden.get(m["id"], set()) | set(_exdates(m))
         occurrences = rr.expand(
             m["rrule"],
             parse_instant(m["start_at"]),
@@ -148,7 +149,6 @@ def _check_all_day(all_day, start: datetime, end: datetime, tz: str):
 def _series_fields(body: str, start: datetime, end: datetime, tz: str) -> dict:
     """Master columns for a series. start/end snap to the rule's first
     occurrence so the master always sits on its first occurrence."""
-    _check_order(start, end)
     body = rr.normalize_rrule(body, start, tz)
     first = rr.first_occurrence(body, start, tz)
     first_end = rr.occurrence_end(first, start, end, tz)
@@ -196,56 +196,44 @@ def create_event(data: dict):
     v.require(data, "title", "start_at", "end_at")
     _validate(data)
     start, end = parse_instant(data["start_at"]), parse_instant(data["end_at"])
+    tz = data.get("timezone") or "UTC"
     _check_order(start, end)
-    _check_all_day(data.get("all_day"), start, end, data.get("timezone") or "UTC")
+    _check_all_day(data.get("all_day"), start, end, tz)
 
     # timezone is omitted (-> column default UTC) when the client didn't send one.
     row = v.pick(data, EVENT_FIELDS)
     row["created_via"] = v.created_via()
-
     if data.get("rrule"):
-        row.update(
-            _series_fields(
-                data["rrule"],
-                parse_instant(data["start_at"]),
-                parse_instant(data["end_at"]),
-                data.get("timezone") or "UTC",
-            )
-        )
+        row.update(_series_fields(data["rrule"], start, end, tz))
 
-    res = supabase.table("events").insert(row).execute()
-
-    return res.data[0]
+    return supabase.table("events").insert(row).execute().data[0]
 
 
 @invalidates_events
 def update_event(event_id: str, data: dict):
+    """Edit a plain event (or an override row) in place. On a series master
+    it is an "all" edit of the first occurrence (a master's times are its)."""
     _validate(data)
     updates = v.pick(data, EVENT_FIELDS)
+    row = _get_event(event_id)
     if not updates and "rrule" not in data:
-        return _get_event(event_id)
+        return row
+    if row["rrule"]:
+        return _update_all(row, parse_instant(row["start_at"]), None, _overrides(event_id), data)
 
-    # rrule / time changes need the current row to validate and to (re)compute
-    # series columns.
     if any(f in data for f in ("rrule", *ALL_DAY_INPUTS)):
-        row = _get_event(event_id)
-        if row["rrule"]:
-            # A master's times are its first occurrence's: same as an "all" edit there.
-            return _update_all(row, parse_instant(row["start_at"]), None, data)
         start = parse_instant(updates.get("start_at") or row["start_at"])
         end = parse_instant(updates.get("end_at") or row["end_at"])
+        tz = updates.get("timezone") or row["timezone"]
         _check_order(start, end)
-        _check_all_day(updates.get("all_day", row["all_day"]), start, end, updates.get("timezone") or row["timezone"])
-
-        body = (data.get("rrule") or None) if "rrule" in data else row["rrule"]
-        if body and row["recurring_event_id"]:
-            raise ValidationError("an occurrence override cannot have its own rrule")
-        if body:
-            updates.update(_series_fields(body, start, end, updates.get("timezone") or row["timezone"]))
-
-    res = supabase.table("events").update(updates).eq("id", event_id).execute()
-
-    return first_row(res.data, f"event {event_id}")
+        _check_all_day(updates.get("all_day", row["all_day"]), start, end, tz)
+        if data.get("rrule"):
+            if row["recurring_event_id"]:
+                raise ValidationError("an occurrence override cannot have its own rrule")
+            updates.update(_series_fields(data["rrule"], start, end, tz))
+    if not updates:
+        return row  # e.g. rrule: null on an event that doesn't repeat
+    return first_row(supabase.table("events").update(updates).eq("id", event_id).execute().data, f"event {event_id}")
 
 
 @invalidates_events
@@ -257,8 +245,7 @@ def delete_event(event_id: str):
         # show it again. Returns the deleted override row.
         _cancel_occurrence(_get_event(row["recurring_event_id"]), parse_instant(row["original_start_at"]))
         return row
-    res = supabase.table("events").delete().eq("id", event_id).execute()
-    return first_row(res.data, f"event {event_id}")
+    return _delete_row(event_id)
 
 
 # ---- recurring occurrences -----------------------------------------------
@@ -278,26 +265,12 @@ def _get_master(master_id: str, original_start: datetime) -> dict:
     return master
 
 
-def _at_occurrence(query, master_id: str, original_start: datetime):
-    """Narrow a query to the override row of one occurrence."""
-    return query.eq("recurring_event_id", master_id).eq("original_start_at", _iso(original_start))
+def _overrides(master_id: str) -> list:
+    return supabase.table("events").select("*").eq("recurring_event_id", master_id).execute().data
 
 
-def _get_override(master_id: str, original_start: datetime):
-    res = _at_occurrence(supabase.table("events").select("*"), master_id, original_start).execute()
-    return res.data[0] if res.data else None
-
-
-def _overrides(master_id: str, from_start: datetime = None) -> list:
-    """A master's override rows (only those at/after from_start if given)."""
-    q = supabase.table("events").select("*").eq("recurring_event_id", master_id)
-    if from_start:
-        q = q.gte("original_start_at", _iso(from_start))
-    return q.execute().data
-
-
-def _delete_master(master_id: str) -> dict:
-    return first_row(supabase.table("events").delete().eq("id", master_id).execute().data, f"event {master_id}")
+def _delete_row(event_id: str) -> dict:
+    return first_row(supabase.table("events").delete().eq("id", event_id).execute().data, f"event {event_id}")
 
 
 # ---- atomic multi-row writes ---------------------------------------------
@@ -325,20 +298,14 @@ def _apply(ops: list, result_id: str = None):
     return res.data[0] if res.data else None
 
 
-def _guard(op: dict, read: dict = None) -> dict:
-    """`op` on a row as it was `read`: the RPC refuses it if the row changed since."""
-    if read and read.get("updated_at"):
-        op["expect_updated_at"] = read["updated_at"]
-    return op
-
-
-def _update_op(event_id: str, fields: dict, read: dict = None) -> dict:
-    return _guard({"op": "update", "id": event_id, "set": fields}, read)
+def _update_op(row: dict, fields: dict) -> dict:
+    """Update a row the edit read: the RPC refuses it if the row changed since."""
+    return {"op": "update", "id": row["id"], "set": fields, "expect_updated_at": row["updated_at"]}
 
 
 def _delete_op(row: dict) -> dict:
-    """Delete a row the edit read (guarded, see _guard)."""
-    return _guard({"op": "delete", "id": row["id"]}, row)
+    """Delete a row the edit read (guarded like _update_op)."""
+    return {"op": "delete", "id": row["id"], "expect_updated_at": row["updated_at"]}
 
 
 def _delete_overrides_op(master_id: str, from_start: datetime = None, at: datetime = None) -> dict:
@@ -369,11 +336,10 @@ def _holds_day(series: dict, day) -> bool:
     start, end = parse_instant(series["start_at"]), parse_instant(series["end_at"])
     if not series.get("rrule"):
         return lo <= start < hi
-    excluded = [parse_instant(x) for x in series.get("exdates") or []]
-    return any(occ >= lo for occ, _ in rr.expand(series["rrule"], start, end, tz, lo, hi, excluded))
+    return any(occ >= lo for occ, _ in rr.expand(series["rrule"], start, end, tz, lo, hi, _exdates(series)))
 
 
-def _drop_overrides(overrides: list, day_of, target_id: str, target: dict, sweep: dict) -> list:
+def _drop_overrides(overrides: list, day_of, target_id: str, target: dict, sweep: dict = None) -> list:
     """Ops dropping the override rows an edit read, then `sweep` (the
     delete_overrides op for their range, which also takes any added since):
     tasks time-blocked on one move first to the series `target_id` when its new
@@ -385,7 +351,7 @@ def _drop_overrides(overrides: list, day_of, target_id: str, target: dict, sweep
         for ov in overrides
         if _holds_day(target, day_of(parse_instant(ov["original_start_at"])))
     ]
-    return [*relinks, *(_delete_op(ov) for ov in overrides), sweep]
+    return [*relinks, *(_delete_op(ov) for ov in overrides), *([sweep] if sweep else [])]
 
 
 def _carry_exceptions(
@@ -424,19 +390,14 @@ def _carry_exceptions(
     old_duration = _wall_duration(old)
     new_duration = rr.wall_delta(parse_instant(new["start_at"]), parse_instant(new["end_at"]), tz)
 
-    new_exdates = sorted({slots[x] for x in exdates if x in slots})
-    target = {**new, "exdates": [_iso(x) for x in new_exdates]}
+    new_exdates = [_iso(x) for x in sorted({slots[x] for x in exdates if x in slots})]
 
-    ops, taken = [], set()
+    ops, dropped, taken = [], [], set()
     for ov in overrides:
         slot = parse_instant(ov["original_start_at"])
         new_slot = slots.get(slot)
         if not new_slot or new_slot in taken:
-            # Its slot is gone or another override's: its tasks stay on the
-            # series when that still occurs on the day (always so for a taken slot).
-            if new_slot or _holds_day(target, _moved_day(slot, slots, anchor, old_tz, tz)):
-                ops.append(_relink_tasks_op(ov["id"], new_id))
-            ops.append(_delete_op(ov))
+            dropped.append(ov)  # its slot is gone or another override's
             continue
         taken.add(new_slot)
         # A moved override keeps its offset from its slot; one with the series'
@@ -473,8 +434,10 @@ def _carry_exceptions(
             _check_all_day(
                 row["all_day"], parse_instant(row["start_at"]), parse_instant(row["end_at"]), row["timezone"]
             )
-            ops.append(_update_op(ov["id"], changed, ov))
-    return [_iso(x) for x in new_exdates], ops
+            ops.append(_update_op(ov, changed))
+    target = {**new, "exdates": new_exdates}
+    drops = _drop_overrides(dropped, lambda slot: _moved_day(slot, slots, anchor, old_tz, tz), new_id, target)
+    return new_exdates, [*drops, *ops]
 
 
 def _slot_map(old: dict, new: dict, anchor, explicit: bool, instants) -> dict:
@@ -498,7 +461,7 @@ def _slot_map(old: dict, new: dict, anchor, explicit: bool, instants) -> dict:
         # Several ordinals (2TU,4TU -> 2WE,4WE) are kept as written: the shift
         # can land on another token (2nd Tue + 1 day = 3rd Wed), so pair by token.
         return rr.pair_by_token(old_rule, (new["rrule"], new_start, tz), instants, anchor[0])
-    moved = {x: rr.shift_wall(x, delta, old_tz, tz) for x in instants}
+    moved = rr.shift_occurrences(*old_rule, instants, delta, tz)
     occurring = rr.occurrences_between(new["rrule"], new_start, tz, moved.values())
     result = {x: m for x, m in moved.items() if m in occurring}
 
@@ -511,7 +474,7 @@ def _slot_map(old: dict, new: dict, anchor, explicit: bool, instants) -> dict:
         # shifts onto: that one is the slot's rightful owner.
         margin = timedelta(days=400)  # > one period (a year)
         neighbours = rr.occurrences_between(*old_rule, [min(misses) - margin, max(misses) + margin])
-        shifted = {rr.shift_wall(x, delta, old_tz, tz) for x in neighbours}
+        shifted = set(rr.shift_occurrences(*old_rule, neighbours, delta, tz).values())
         claimed = shifted & rr.occurrences_between(new["rrule"], new_start, tz, shifted)
         for x in sorted(misses):
             if x in pairs and pairs[x] not in claimed:
@@ -558,12 +521,13 @@ def _current_times(master: dict, original_start: datetime, override):
     return original_start, end
 
 
-def _instance_edit(master: dict, original_start: datetime, override, data: dict):
+def _instance_edit(master: dict, original_start: datetime, override, data: dict, slot: datetime):
     """Measure an instance edit against the instance's CURRENT times, so saving
     an already-moved override without touching its times shifts nothing.
-    Returns (wall-clock shift to apply to the series, new series wall-clock
-    duration, the instance's edited (start, end)), the first two measured in the master's timezone so that an instance
-    whose absolute length differs by a DST offset doesn't skew the series."""
+    Returns the new (start, end) of the series slot `slot` (moved by the edit's
+    wall-clock shift, with the new duration, both measured in the master's
+    timezone so a DST offset in the instance's length doesn't skew the series)
+    and the instance's edited (start, end)."""
     cur_start, cur_end = _current_times(master, original_start, override)
     new_start, new_end = _edited_times(cur_start, cur_end, data)
     moved = data.get("start_at") or data.get("end_at")
@@ -577,7 +541,10 @@ def _instance_edit(master: dict, original_start: datetime, override, data: dict)
     duration = _wall_duration(master) + rr.wall_delta(new_start, new_end, tz) - rr.wall_delta(cur_start, cur_end, tz)
     if duration <= timedelta(0):
         raise ValidationError("edit would give the series a non-positive duration")
-    return rr.wall_delta(cur_start, new_start, tz), duration, (new_start, new_end)
+    start = rr.shift_wall(slot, rr.wall_delta(cur_start, new_start, tz), tz)
+    end = rr.shift_wall(start, duration, tz)
+    _check_all_day(data.get("all_day", master["all_day"]), start, end, data.get("timezone") or tz)
+    return start, end, (new_start, new_end)
 
 
 def _edited_times(cur_start: datetime, cur_end: datetime, data: dict):
@@ -600,43 +567,34 @@ def _wall_duration(master: dict) -> timedelta:
     return rr.wall_delta(parse_instant(master["start_at"]), parse_instant(master["end_at"]), master["timezone"])
 
 
-def _requested_rule(master: dict, data: dict):
+def _requested_rule(rule: str, master: dict, data: dict):
     """(rule, explicit): the body's rrule when it differs from the master's
-    (None = does not repeat), else the master's own rule with explicit=False."""
+    (None = does not repeat), else `rule` (the master's own, continued) with
+    explicit=False."""
     if "rrule" not in data:
-        return master["rrule"], False
+        return rule, False
     requested = data["rrule"] or None
     if requested and _rule_key(requested, master) == _rule_key(master["rrule"], master):
-        return master["rrule"], False
+        return rule, False
     return requested, True
 
 
-def _rule_key(body: str, master: dict) -> dict:
-    """A rule's parts in canonical form, so an equivalent spelling of the
-    series' own rule isn't taken for a new one."""
+# A parsed rule's parts, with dateutil's defaults from the start filled in.
+RULE_FIELDS = ("_freq", "_interval", "_count", "_until", "_wkst", "_bysetpos", "_bymonth", "_byyearday",
+               "_byeaster", "_byweekno", "_byweekday", "_bynweekday", "_bymonthday", "_bynmonthday")  # fmt: skip
+
+
+def _rule_key(body: str, master: dict):
+    """A rule as dateutil reads it from the series' start, so an equivalent
+    spelling of the series' own rule isn't taken for a new one."""
+    start, tz = parse_instant(master["start_at"]), master["timezone"]
     try:
-        parts = rr.parse_rule(rr.normalize_rrule(body, parse_instant(master["start_at"]), master["timezone"]))
+        rule = rr.build_rule(rr.normalize_rrule(body, start, tz), start, tz)
     except ValidationError:
         # e.g. no occurrence from the old start: can't be the series' own rule;
         # the new series' start validates it properly.
-        return rr.parse_rule(body)
-    for key, default in (("INTERVAL", "1"), ("WKST", "MO")):
-        if parts.get(key) == default:
-            del parts[key]
-    # Spell out what the start implies (FREQ=WEEKLY -> BYDAY=<its weekday>, ...).
-    local = parse_instant(master["start_at"]).astimezone(rr.get_zone(master["timezone"]))
-    if parts["FREQ"] == "WEEKLY":
-        parts.setdefault("BYDAY", rr.WEEKDAYS[local.weekday()])
-    elif parts["FREQ"] in ("MONTHLY", "YEARLY") and "BYDAY" not in parts:
-        parts.setdefault("BYMONTHDAY", str(local.day))
-        if parts["FREQ"] == "YEARLY":
-            parts.setdefault("BYMONTH", str(local.month))
-    if "BYDAY" in parts:
-        parts["BYDAY"] = parts["BYDAY"].replace("+", "")
-    for key in ("BYDAY", "BYMONTHDAY", "BYMONTH"):
-        if key in parts:
-            parts[key] = ",".join(sorted(parts[key].split(",")))
-    return parts
+        return body
+    return tuple(getattr(rule, f) for f in RULE_FIELDS)
 
 
 @invalidates_events
@@ -647,13 +605,14 @@ def update_occurrence(master_id: str, original_start: datetime, data: dict):
     master = _get_master(master_id, original_start)
     if original_start in _exdates(master):
         raise NotFound("occurrence was cancelled")
-    override = _get_override(master_id, original_start)
+    overrides = _overrides(master_id)
+    override = next((o for o in overrides if parse_instant(o["original_start_at"]) == original_start), None)
 
     if scope == "this":
         return _update_this(master, original_start, override, data)
     if scope == "following" and original_start != parse_instant(master["start_at"]):
-        return _update_following(master, original_start, override, data)
-    return _update_all(master, original_start, override, data)
+        return _update_following(master, original_start, override, overrides, data)
+    return _update_all(master, original_start, override, overrides, data)
 
 
 def _update_this(master, original_start, override, data):
@@ -684,63 +643,49 @@ def _update_this(master, original_start, override, data):
     return {**row, "rrule": master["rrule"]}
 
 
-def _update_all(master, original_start, override, data):
-    shift, duration, times = _instance_edit(master, original_start, override, data)
-    old_tz = master["timezone"]
-    tz = data.get("timezone") or old_tz
+def _update_all(master, original_start, override, overrides, data):
     old_start = parse_instant(master["start_at"])
-    series_start = rr.shift_wall(old_start, shift, old_tz)
-    series_end = rr.shift_wall(series_start, duration, old_tz)
-    _check_all_day(data.get("all_day", master["all_day"]), series_start, series_end, tz)
+    start, end, times = _instance_edit(master, original_start, override, data, old_start)
+    updates, ops = _rebuild_series(
+        master, master["id"], data, (old_start, start), end, master["rrule"],
+        exdates=_exdates(master), overrides=overrides, sweep=_delete_overrides_op(master["id"]),
+        clicked=_clicked(override, data, times),
+    )  # fmt: skip
+    return _apply([*ops, _update_op(master, updates)], master["id"])
 
-    body, explicit = _requested_rule(master, data)
-    if body and not explicit:
-        body = _moved_rule(body, (old_start, series_start), old_tz, tz)
 
+def _rebuild_series(master, new_id, data, anchor, end, rule, *, exdates, overrides, sweep, clicked):
+    """The edited columns of series `new_id` (the master, or a split-off
+    series) after an edit moving the old slot anchor[0] to anchor[1]..end, with
+    the rule `data` asks for, else `rule` (the old one) re-aimed; none: a plain
+    event. Returns (columns, ops moving the old series' `exdates` / `overrides`
+    over); `sweep` drops the overrides it doesn't keep."""
+    old_tz = master["timezone"]
     details = _changed_details(master, data)
-    updates = {**details, "timezone": tz}
-    if body and "all_day" in details:
-        updates.update(_series_fields(body, series_start, series_end, tz))
-        updates["exdates"], ops = _switch_kind(
-            master,
-            master["id"],
-            updates,
-            anchor=(old_start, series_start),
-            explicit=explicit,
-            exdates=_exdates(master),
-            overrides=_overrides(master["id"]),
-            drop_overrides=_delete_overrides_op(master["id"]),
+    row = {**details, "timezone": data.get("timezone") or old_tz}
+    tz = row["timezone"]
+    body, explicit = _requested_rule(rule, master, data)
+    if body and not explicit:
+        body = _moved_rule(body, anchor, old_tz, tz)
+    if not body:
+        row.update(rrule=None, recurrence_end_at=None, exdates=[], start_at=_iso(anchor[1]), end_at=_iso(end))
+        return row, _drop_overrides(
+            overrides, lambda slot: _moved_day(slot, {}, anchor, old_tz, tz), new_id, row, sweep
         )
-    elif body:
-        updates.update(_series_fields(body, series_start, series_end, tz))
-        updates["exdates"], ops = _carry_exceptions(
-            master,
-            master["id"],
-            updates,
-            anchor=(old_start, series_start),
-            explicit=explicit,
-            exdates=_exdates(master),
-            overrides=_overrides(master["id"]),
-            details=details,
-            clicked=_clicked(override, data, times),
+    row.update(_series_fields(body, anchor[1], end, tz))
+    if "all_day" in details:
+        row["exdates"], ops = _switch_kind(
+            master, new_id, row, anchor=anchor, explicit=explicit, exdates=exdates, overrides=overrides, sweep=sweep
         )
     else:
-        # rrule cleared: the series collapses into a plain event.
-        updates.update(
-            rrule=None, recurrence_end_at=None, exdates=[], start_at=_iso(series_start), end_at=_iso(series_end)
-        )
-        ops = _drop_overrides(
-            _overrides(master["id"]),
-            lambda slot: _moved_day(slot, {}, (old_start, series_start), old_tz, tz),
-            master["id"],
-            updates,
-            _delete_overrides_op(master["id"]),
-        )
-
-    return _apply([*ops, _update_op(master["id"], updates, master)], master["id"])
+        row["exdates"], ops = _carry_exceptions(
+            master, new_id, row, anchor=anchor, explicit=explicit, exdates=exdates, overrides=overrides,
+            details=details, clicked=clicked,
+        )  # fmt: skip
+    return row, ops
 
 
-def _switch_kind(old: dict, new_id: str, new: dict, *, anchor, explicit: bool, exdates, overrides, drop_overrides):
+def _switch_kind(old: dict, new_id: str, new: dict, *, anchor, explicit: bool, exdates, overrides, sweep):
     """A series switching kind (all-day vs timed): its overrides' times fit the
     old kind only, so they are dropped rather than carried (their tasks move to
     the series `new_id` where it still occurs on their day). Cancelled days stay
@@ -755,7 +700,7 @@ def _switch_kind(old: dict, new_id: str, new: dict, *, anchor, explicit: bool, e
     def day_of(slot):
         return _moved_day(slot, slots, anchor, old["timezone"], new["timezone"])
 
-    return kept, _drop_overrides(overrides, day_of, new_id, {**new, "exdates": kept}, drop_overrides)
+    return kept, _drop_overrides(overrides, day_of, new_id, {**new, "exdates": kept}, sweep)
 
 
 def _moved_rule(body: str, anchor, old_tz: str, tz: str) -> str:
@@ -765,100 +710,42 @@ def _moved_rule(body: str, anchor, old_tz: str, tz: str) -> str:
     return rr.shift_until(body, rr.wall_delta(anchor[0], anchor[1], old_tz, tz), old_tz, tz)
 
 
-def _update_following(master, split_at, override, data):
+def _update_following(master, split_at, override, overrides, data):
     """Split the series at `split_at`: the old master ends before it and a new,
     independent series (taking the later exceptions along) starts there."""
-    shift, duration, times = _instance_edit(master, split_at, override, data)
-    old_tz = master["timezone"]
-    tz = data.get("timezone") or old_tz
-    old_start = parse_instant(master["start_at"])
-    new_start = rr.shift_wall(split_at, shift, old_tz)
-    new_end = rr.shift_wall(new_start, duration, old_tz)
-    _check_all_day(data.get("all_day", master["all_day"]), new_start, new_end, tz)
+    new_start, new_end, times = _instance_edit(master, split_at, override, data, split_at)
+    truncated, remaining, exdates_before, exdates_after, end_op = _end_before(master, split_at)
+    before = [o for o in overrides if parse_instant(o["original_start_at"]) < split_at]
+    after = [o for o in overrides if parse_instant(o["original_start_at"]) >= split_at]
 
-    truncated, remaining = rr.truncate(master["rrule"], old_start, old_tz, split_at)
-
-    body, explicit = _requested_rule(master, data)
-    if body and not explicit:
-        # Continue the old rule (COUNT -> remaining), re-aimed if moved.
-        body = _moved_rule(rr.continuation_rule(body, remaining), (split_at, new_start), old_tz, tz)
-
-    details = _changed_details(master, data)
-    exdates_before, exdates_after = rr.partition_instants(_exdates(master), split_at)
-
-    new_row = {f: master[f] for f in DETAIL_FIELDS + SERIES_FIELDS}
-    new_row.update(details, id=str(uuid.uuid4()), timezone=tz)
-    if body and "all_day" in details:
-        new_row.update(_series_fields(body, new_start, new_end, tz))
-        new_row["exdates"], moved = _switch_kind(
-            master,
-            new_row["id"],
-            new_row,
-            anchor=(split_at, new_start),
-            explicit=explicit,
-            exdates=exdates_after,
-            overrides=_overrides(master["id"], split_at),
-            drop_overrides=_delete_overrides_op(master["id"], split_at),
-        )
-    elif body:
-        new_row.update(_series_fields(body, new_start, new_end, tz))
-        new_row["exdates"], moved = _carry_exceptions(
-            master,
-            new_row["id"],
-            new_row,
-            anchor=(split_at, new_start),
-            explicit=explicit,
-            exdates=exdates_after,
-            overrides=_overrides(master["id"], split_at),
-            details=details,
-            clicked=_clicked(override, data, times),
-        )
-    else:
-        new_row.update(start_at=_iso(new_start), end_at=_iso(new_end))
-        moved = _drop_overrides(
-            _overrides(master["id"], split_at),
-            lambda slot: _moved_day(slot, {}, (split_at, new_start), old_tz, tz),
-            new_row["id"],
-            new_row,
-            _delete_overrides_op(master["id"], split_at),
-        )
+    new_id = str(uuid.uuid4())
+    # Continues the old rule (COUNT -> remaining) unless the edit sets one.
+    fields, moved = _rebuild_series(
+        master, new_id, data, (split_at, new_start), new_end, rr.continuation_rule(master["rrule"], remaining),
+        exdates=exdates_after, overrides=after, sweep=_delete_overrides_op(master["id"], split_at),
+        clicked=_clicked(override, data, times),
+    )  # fmt: skip
+    new_row = {**{f: master[f] for f in DETAIL_FIELDS + SERIES_FIELDS}, **fields, "id": new_id}
     # Insert first so the carried overrides can be re-parented onto it, and
     # re-parent before the old master may be deleted (which cascades).
     ops = [{"op": "insert", "row": new_row}, *moved]
 
-    if truncated is None or not rr.has_visible_occurrence(truncated, old_start, old_tz, exdates_before):
-        # Everything before the split was cancelled: nothing of the old series is
-        # left. Its time-blocked tasks follow the series to the new master, moved
-        # before the delete, whose FK would otherwise unlink them.
-        ops += [_relink_tasks_op(master["id"], new_row["id"]), _delete_op(master)]
-    else:
-        if not _occurs_ahead(master, truncated, exdates_before, split_at):
-            # A task time-blocked on the series follows its next occurrence from
-            # now: in the new half when the old one has none left (or, with none
-            # left anywhere, the latest one, also in the new half).
-            ops.append(_relink_tasks_op(master["id"], new_row["id"]))
-        old_end = rr.recurrence_end(truncated, old_start, parse_instant(master["end_at"]), old_tz)
-        ops.append(
-            _update_op(
-                master["id"],
-                {
-                    "rrule": truncated,
-                    "recurrence_end_at": _iso(old_end),
-                    "exdates": [_iso(x) for x in exdates_before],
-                },
-                master,
-            )
-        )
+    # A task time-blocked on the series follows its next occurrence from now:
+    # into the new half when the old half is dropped or has none left (with
+    # none left anywhere, the latest one, also in the new half). It moves
+    # before the old master's delete, whose FK would unlink it.
+    if end_op["op"] == "delete" or not _occurs_ahead(master, truncated, exdates_before, before):
+        ops.append(_relink_tasks_op(master["id"], new_id))
+    ops.append(end_op)
 
-    return _apply(ops, new_row["id"])
+    return _apply(ops, new_id)
 
 
-def _occurs_ahead(master: dict, rule: str, exdates: list, split_at: datetime) -> bool:
-    """Whether the part of `master` before `split_at` (its `rule` and `exdates`)
-    has an occurrence starting at or after now: an overridden one counts at
-    its override's own start."""
+def _occurs_ahead(master: dict, rule: str, exdates: list, overrides: list) -> bool:
+    """Whether the part of `master` before a split (its `rule`, `exdates` and
+    `overrides`) has an occurrence starting at or after now: an overridden one
+    counts at its override's own start."""
     now = _now()
-    overrides = [o for o in _overrides(master["id"]) if parse_instant(o["original_start_at"]) < split_at]
     if any(parse_instant(o["start_at"]) >= now for o in overrides):
         return True
     excluded = [*exdates, *(parse_instant(o["original_start_at"]) for o in overrides)]
@@ -870,24 +757,25 @@ def delete_occurrence(master_id: str, original_start: datetime, scope: str):
     """Returns the master row as updated, or as deleted when nothing is left."""
     _check_scope(scope)
     master = _get_master(master_id, original_start)
-    old_start = parse_instant(master["start_at"])
-    tz = master["timezone"]
-
-    if scope == "all" or (scope == "following" and original_start == old_start):
-        return _delete_master(master_id)
+    if scope == "all" or (scope == "following" and original_start == parse_instant(master["start_at"])):
+        return _delete_row(master_id)
 
     if scope == "this":
         return _cancel_occurrence(master, original_start)
+    *_, end_op = _end_before(master, original_start)
+    return _apply([_delete_overrides_op(master_id, original_start), end_op], master_id) or master
 
-    # following
-    rule, _ = rr.truncate(master["rrule"], old_start, tz, original_start)
-    exdates, _ = rr.partition_instants(_exdates(master), original_start)
-    updates = {
-        "rrule": rule,
-        "recurrence_end_at": _iso(rr.recurrence_end(rule, old_start, parse_instant(master["end_at"]), tz)),
-        "exdates": [_iso(x) for x in exdates],
-    }
-    return _save_or_drop_master(master, rule, exdates, updates, _delete_overrides_op(master_id, original_start))
+
+def _end_before(master: dict, split_at: datetime):
+    """End the series before `split_at`: (its truncated rule, the COUNT left
+    from there, exdates before / from there, the op saving or dropping the
+    master, see _save_or_drop)."""
+    start, tz = parse_instant(master["start_at"]), master["timezone"]
+    rule, remaining = rr.truncate(master["rrule"], start, tz, split_at)
+    before, after = rr.partition_instants(_exdates(master), split_at)
+    end = rr.recurrence_end(rule, start, parse_instant(master["end_at"]), tz) if rule else None
+    updates = {"rrule": rule, "recurrence_end_at": _iso(end), "exdates": [_iso(x) for x in before]}
+    return rule, remaining, before, after, _save_or_drop(master, rule, before, updates)
 
 
 def _cancel_occurrence(master: dict, original_start: datetime) -> dict:
@@ -896,16 +784,15 @@ def _cancel_occurrence(master: dict, original_start: datetime) -> dict:
     if original_start not in exdates:
         exdates.append(original_start)
     updates = {"exdates": [_iso(x) for x in sorted(exdates)]}
-    drop = _delete_overrides_op(master["id"], at=original_start)
-    return _save_or_drop_master(master, master["rrule"], exdates, updates, drop)
+    end_op = _save_or_drop(master, master["rrule"], exdates, updates)
+    return _apply([_delete_overrides_op(master["id"], at=original_start), end_op], master["id"]) or master
 
 
-def _save_or_drop_master(master: dict, rule: str, exdates, updates: dict, drop_overrides: dict) -> dict:
-    """Drop overrides and apply updates to the master in one transaction, or
-    delete the master when every remaining occurrence is cancelled (returning
-    it as it was). Overridden occurrences aren't exdates, so a series with
-    overrides always survives."""
-    if not rr.has_visible_occurrence(rule, parse_instant(master["start_at"]), master["timezone"], exdates):
-        _apply([_delete_op(master)])
-        return master
-    return _apply([drop_overrides, _update_op(master["id"], updates, master)], master["id"])
+def _save_or_drop(master: dict, rule: str, exdates, updates: dict) -> dict:
+    """The op applying `updates` (its new `rule` / `exdates`) to the master, or
+    deleting it when every remaining occurrence is cancelled (the caller then
+    returns it as it was). Overridden occurrences aren't exdates, so a series
+    with overrides always survives."""
+    if rule and rr.has_visible_occurrence(rule, parse_instant(master["start_at"]), master["timezone"], exdates):
+        return _update_op(master, updates)
+    return _delete_op(master)

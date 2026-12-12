@@ -22,7 +22,7 @@ UNTIL_FORMAT = "%Y%m%dT%H%M%SZ"
 FREQS = ("DAILY", "WEEKLY", "MONTHLY", "YEARLY")
 ALLOWED_KEYS = ("FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "BYMONTHDAY", "BYMONTH", "WKST")
 MAX_COUNT = 1000
-HORIZON = timedelta(days=round(365.25 * 50))  # UNTIL / first-occurrence search limit
+HORIZON = timedelta(days=round(365.25 * 50))  # UNTIL and the first occurrence must fall within it
 MAX_SCAN = 20000  # > daily for 50 years
 DST_SLACK = timedelta(hours=3)  # > any real-world UTC offset change
 WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
@@ -76,15 +76,6 @@ def format_rule(parts: dict) -> str:
     return ";".join(f"{k}={v}" for k, v in parts.items())
 
 
-def is_bounded(body: str) -> bool:
-    parts = parse_rule(body)
-    return "COUNT" in parts or "UNTIL" in parts
-
-
-def without_bounds(parts: dict) -> dict:
-    return {k: v for k, v in parts.items() if k not in ("COUNT", "UNTIL")}
-
-
 # ---- building / validating ----------------------------------------------
 
 
@@ -116,6 +107,7 @@ def normalize_rrule(body: str, start: datetime, tz_name: str) -> str:
 
     try:
         rule = build_rule(format_rule(parts), start, tz_name)
+        first = _first(rule, start)  # dateutil can also fail while iterating (e.g. BYDAY=60MO)
     except ValidationError:
         raise
     except Exception as e:  # dateutil raises assorted types on bad input
@@ -125,25 +117,24 @@ def normalize_rrule(body: str, start: datetime, tz_name: str) -> str:
         if rule._until > start + HORIZON:
             raise ValidationError("rrule UNTIL must be within 50 years of the start")
         parts["UNTIL"] = format_until(rule._until)
-
-    body = format_rule(parts)
-    if first_occurrence(body, start, tz_name) is None:
+    if first is None:
         raise ValidationError("rrule produces no occurrences")
-    return body
+    return format_rule(parts)
 
 
 def _check_month_days(parts: dict):
-    """Reject BYMONTH x BYMONTHDAY combos that name no real date (e.g. Feb 30);
-    dateutil would otherwise scan to year 9999 looking for one."""
-    if "BYMONTH" not in parts or "BYMONTHDAY" not in parts:
-        return
+    """Range-check BYMONTH (1..12) and BYMONTHDAY (+-1..31; dateutil ignores a
+    0) and reject combos that name no real date (e.g. Feb 30), which dateutil
+    would scan to year 9999 looking for."""
     try:
-        months = [int(m) for m in parts["BYMONTH"].split(",")]
-        days = [int(d) for d in parts["BYMONTHDAY"].split(",")]
+        months = [int(m) for m in parts["BYMONTH"].split(",")] if "BYMONTH" in parts else range(1, 13)
+        days = [int(d) for d in parts["BYMONTHDAY"].split(",")] if "BYMONTHDAY" in parts else [1]
     except ValueError:
         raise ValidationError("rrule BYMONTH / BYMONTHDAY must be integers") from None
+    if not all(1 <= m <= 12 for m in months) or not all(1 <= abs(d) <= 31 for d in days):
+        raise ValidationError("rrule BYMONTH must be 1..12 and BYMONTHDAY +-1..31")
     longest = {m: calendar.monthrange(2024, m)[1] for m in range(1, 13)}  # leap year
-    if not any(0 < abs(d) <= longest.get(m, 0) for m in months for d in days):
+    if not any(abs(d) <= longest[m] for m in months for d in days):
         raise ValidationError("rrule BYMONTH / BYMONTHDAY name no real date")
 
 
@@ -153,9 +144,12 @@ def _check_month_days(parts: dict):
 def first_occurrence(body: str, start: datetime, tz_name: str):
     """First occurrence at or after `start` (DTSTART only counts if the rule
     matches it), or None if the rule has none within HORIZON."""
-    for occ in build_rule(body, start, tz_name):
-        return to_utc(occ) if occ <= start + HORIZON else None
-    return None
+    return _first(build_rule(body, start, tz_name), start)
+
+
+def _first(rule, start: datetime):
+    occ = next(iter(rule), None)
+    return to_utc(occ) if occ and occ <= start + HORIZON else None
 
 
 def has_visible_occurrence(body: str, start: datetime, tz_name: str, excluded, after: datetime = None) -> bool:
@@ -171,8 +165,7 @@ def has_visible_occurrence(body: str, start: datetime, tz_name: str, excluded, a
 
 
 def is_occurrence(body: str, start: datetime, tz_name: str, instant: datetime) -> bool:
-    rule = build_rule(body, start, tz_name)
-    return any(to_utc(o) == to_utc(instant) for o in rule.between(instant, instant, inc=True))
+    return bool(build_rule(body, start, tz_name).between(instant, instant, inc=True))
 
 
 def occurrences_between(body: str, start: datetime, tz_name: str, instants) -> set:
@@ -205,17 +198,14 @@ def expand(body, start, end, tz_name, window_start, window_end, excluded=()):
     for occ in rule.between(window_start - lookback, window_end, inc=True):
         occ = to_utc(occ)
         occ_end = occurrence_end(occ, start, end, tz_name)
-        if not (occ < window_end and occ_end > window_start):
-            continue
-        if occ in excluded:
-            continue
-        result.append((occ, occ_end))
+        if occ < window_end and occ_end > window_start and occ not in excluded:
+            result.append((occ, occ_end))
     return result
 
 
 def recurrence_end(body: str, start: datetime, end: datetime, tz_name: str):
     """End of the last occurrence for a bounded rule (COUNT/UNTIL), else None."""
-    if not is_bounded(body):
+    if not {"COUNT", "UNTIL"} & parse_rule(body).keys():
         return None
     last = None
     for i, occ in enumerate(build_rule(body, start, tz_name)):
@@ -253,7 +243,7 @@ def truncate(body: str, start: datetime, tz_name: str, split_at: datetime):
     if before == 0:
         return None, remaining
 
-    truncated = without_bounds(parts)
+    truncated = {k: v for k, v in parts.items() if k not in ("COUNT", "UNTIL")}
     truncated["UNTIL"] = format_until(split_at - timedelta(seconds=1))
     return format_rule(truncated), remaining
 
@@ -302,6 +292,20 @@ def shift_wall(dt: datetime, delta: timedelta, tz_name: str, to_tz: str = None) 
     a moved to b: what a series move (incl. a timezone change) does to each of
     its instants."""
     return to_utc((_local_naive(dt, tz_name) + delta).replace(tzinfo=get_zone(to_tz or tz_name)))
+
+
+def shift_occurrences(body: str, start: datetime, tz_name: str, instants, delta: timedelta, to_tz: str) -> dict:
+    """{x: x moved as shift_wall moves it} for occurrences x of the series,
+    each from its wall-clock time as the series generates it. That differs
+    from the time x reads back as only in a DST gap: the series' 2:30 AM on
+    spring-forward day is an instant that reads 3:30."""
+    instants = {to_utc(x) for x in instants}
+    if not instants:
+        return {}
+    rule = build_rule(body, start, tz_name)
+    walls = {to_utc(o): o.replace(tzinfo=None) for o in rule.between(min(instants), max(instants), inc=True)}
+    zone = get_zone(to_tz)
+    return {x: to_utc(((walls.get(x) or _local_naive(x, tz_name)) + delta).replace(tzinfo=zone)) for x in instants}
 
 
 def shift_rule_days(body: str, old_anchor: datetime, new_anchor: datetime, tz_name: str, new_tz: str = None) -> str:

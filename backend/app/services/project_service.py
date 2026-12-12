@@ -15,7 +15,8 @@ PROJECT_LIST_COLUMNS = (
     "id", "created_at", "updated_at", "title", "description", "type", "status",
     "show_tasks_in_main_view", "notes_updated_at",
 )  # fmt: skip
-FEATURE_LIST_COLUMNS = ("id", "created_at", "updated_at", "project_id", "name", "notes_updated_at")
+# has_notes: a generated column, whether the notes hold any non-whitespace text.
+FEATURE_LIST_COLUMNS = ("id", "created_at", "updated_at", "project_id", "name", "notes_updated_at", "has_notes")
 
 
 def _validate(fields: dict):
@@ -32,7 +33,12 @@ def _validate(fields: dict):
 
 
 def get_all_projects():
-    return c.get_or_load(c.PROJECTS, lambda: supabase.table("projects").select(*PROJECT_LIST_COLUMNS).execute().data)
+    """Oldest first (id breaks created_at ties): Postgres has no row order of
+    its own, and an edited row tends to move to the end."""
+    return c.get_or_load(
+        c.PROJECTS,
+        lambda: supabase.table("projects").select(*PROJECT_LIST_COLUMNS).order("created_at").order("id").execute().data,
+    )
 
 
 def get_project(project_id: str):
@@ -82,17 +88,13 @@ def delete_project(project_id: str):
     return first_row(res.data, f"project {project_id}")
 
 
-def _with_has_notes(feature: dict) -> dict:
-    """Adds `has_notes`: whether the notes text is non-blank."""
-    return {**feature, "has_notes": bool((feature["notes"] or "").strip())}
-
-
 def get_project_features(project_id: str):
-    """The list leaves out the notes text but says whether there is any (`has_notes`)."""
+    """The list, oldest first like projects', leaves out the notes text but
+    says whether there is any (`has_notes`)."""
 
     def load():
-        res = supabase.table("features").select(*FEATURE_LIST_COLUMNS, "notes").eq("project_id", project_id).execute()
-        return [{k: f[k] for k in (*FEATURE_LIST_COLUMNS, "has_notes")} for f in map(_with_has_notes, res.data)]
+        query = supabase.table("features").select(*FEATURE_LIST_COLUMNS).eq("project_id", project_id)
+        return query.order("created_at").order("id").execute().data
 
     return c.get_or_load(c.project_features(project_id), load)
 
@@ -106,13 +108,13 @@ def create_feature(project_id: str, data: dict):
 
     c.invalidate(c.project_features(project_id))
 
-    return _with_has_notes(res.data[0])
+    return res.data[0]
 
 
 def get_feature(feature_id: str):
     """One feature with its notes. Uncached, like the other single-row reads."""
     res = supabase.table("features").select("*").eq("id", feature_id).execute()
-    return _with_has_notes(first_row(res.data, f"feature {feature_id}"))
+    return first_row(res.data, f"feature {feature_id}")
 
 
 def update_feature(feature_id: str, data: dict):
@@ -126,7 +128,7 @@ def update_feature(feature_id: str, data: dict):
     feature = first_row(res.data, f"feature {feature_id}")
     # The list carries name and notes_updated_at.
     c.invalidate(c.project_features(feature["project_id"]))
-    return _with_has_notes(feature)
+    return feature
 
 
 def delete_feature(feature_id: str):
@@ -134,4 +136,4 @@ def delete_feature(feature_id: str):
     feature = first_row(res.data, f"feature {feature_id}")
     # tasks.feature_id is set null.
     c.invalidate(c.project_features(feature["project_id"]), c.TASKS)
-    return _with_has_notes(feature)
+    return feature

@@ -1,4 +1,4 @@
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, request
 
 from app.errors import ValidationError
 from app.services.event_service import (
@@ -14,7 +14,7 @@ from app.validation import json_body, parse_instant
 events_bp = Blueprint("events", __name__)
 
 
-@events_bp.route("/events", methods=["GET"])
+@events_bp.get("/events")
 def list_events():
     start = request.args.get("start")
     end = request.args.get("end")
@@ -34,28 +34,26 @@ def list_events():
     return get_events(start_dt.isoformat(), end_dt.isoformat())
 
 
-@events_bp.route("/events", methods=["POST"])
+@events_bp.post("/events")
 def create():
-    event = create_event(json_body())
-
-    return jsonify(event), 201
+    return create_event(json_body()), 201
 
 
-@events_bp.route("/events/<event_id>", methods=["PUT"])
+@events_bp.put("/events/<event_id>")
 def update(event_id):
     return update_event(event_id, json_body())
 
 
-@events_bp.route("/events/<event_id>", methods=["DELETE"])
+@events_bp.delete("/events/<event_id>")
 def delete(event_id):
     return delete_event(event_id)
 
 
-@events_bp.route("/events/<event_id>/occurrences/<original_start>", methods=["PUT"])
+@events_bp.put("/events/<event_id>/occurrences/<original_start>")
 def update_occ(event_id, original_start):
     return update_occurrence(event_id, parse_instant(original_start), json_body())
 
 
-@events_bp.route("/events/<event_id>/occurrences/<original_start>", methods=["DELETE"])
+@events_bp.delete("/events/<event_id>/occurrences/<original_start>")
 def delete_occ(event_id, original_start):
     return delete_occurrence(event_id, parse_instant(original_start), request.args.get("scope"))

@@ -19,8 +19,8 @@ import server  # noqa: E402
 from server import NexusApi, NexusError, build_server, load_config, read_dotenv  # noqa: E402
 
 
-class FakeApi:
-    """Just enough of the API's routes and semantics for the tools."""
+class FakeApi(NexusApi):
+    """Just enough of the API's routes and semantics for the tools (request() replaced)."""
 
     def __init__(self):
         self.ids = (f"id-{n}" for n in itertools.count(1))
@@ -120,15 +120,6 @@ class FakeApi:
     def _check_all_day(self, event):
         if event.get("all_day") and not all("T00:00:00" in event[k] for k in ("start_at", "end_at")):
             raise NexusError("Nexus API 400: an all-day event must start and end at midnight in its timezone")
-
-    def get(self, path, **query):
-        return self.request("GET", path, query=query or None)
-
-    def post(self, path, body):
-        return self.request("POST", path, body)
-
-    def put(self, path, body):
-        return self.request("PUT", path, body)
 
 
 class ToolsTest(unittest.IsolatedAsyncioTestCase):

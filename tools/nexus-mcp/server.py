@@ -61,8 +61,9 @@ recurring_event_id are edited by event_id and take no scope. update_event return
 """
 
 
-class NexusError(Exception):
-    """An API failure, with a message safe to show the agent (never the token)."""
+class NexusError(ToolError):
+    """An API failure, with a message safe to show the agent (never the token).
+    A ToolError, so MCPServer passes its text on (other exceptions it hides)."""
 
 
 def read_dotenv(path: Path) -> dict[str, str]:
@@ -148,52 +149,56 @@ def _error_message(e: urllib.error.HTTPError) -> str:
     return e.reason or "request failed"
 
 
+def _body(fields: dict[str, Any], clear: list[str] | None = None) -> dict[str, Any]:
+    """A request body: the fields passed (not None), plus those in `clear` set to null."""
+    body = {k: v for k, v in fields.items() if v is not None}
+    for name in clear or []:
+        if name in body:
+            raise ToolError(f"{name} is both set and cleared")
+        body[name] = None
+    return body
+
+
 def build_server(api: NexusApi) -> MCPServer:
     server = MCPServer("nexus", instructions=INSTRUCTIONS)
 
-    def call(fn, *args, **kwargs):
-        try:
-            return fn(*args, **kwargs)
-        except NexusError as e:
-            raise ToolError(str(e)) from None
-
     def project_of_feature(feature_id: str) -> str:
-        return call(api.get, f"/features/{feature_id}")["project_id"]
+        return api.get(f"/features/{feature_id}")["project_id"]
 
     @server.tool(annotations=READ)
     def list_projects() -> list[dict[str, Any]]:
         """List all projects (without notes): id, title, description, type, status."""
-        return call(api.get, "/projects")
+        return api.get("/projects")
 
     @server.tool(annotations=READ)
     def get_project(project_id: str) -> dict[str, Any]:
         """One project with its notes (the project-level notes text, may be null)."""
-        return call(api.get, f"/projects/{project_id}")
+        return api.get(f"/projects/{project_id}")
 
     @server.tool(annotations=READ)
     def list_features(project_id: str) -> list[dict[str, Any]]:
         """A project's features (without notes): id, name, project_id, notes_updated_at, has_notes."""
-        return call(api.get, f"/projects/{project_id}/features")
+        return api.get(f"/projects/{project_id}/features")
 
     @server.tool(annotations=READ)
     def get_feature(feature_id: str) -> dict[str, Any]:
         """One feature with its full notes text and `tasks`: every task in the feature, oldest first."""
-        feature = call(api.get, f"/features/{feature_id}")
-        return {**feature, "tasks": call(api.get, "/tasks", feature_id=feature_id)}
+        feature = api.get(f"/features/{feature_id}")
+        return {**feature, "tasks": api.get("/tasks", feature_id=feature_id)}
 
     @server.tool(annotations=WRITE)
     def create_feature(project_id: str, name: str) -> dict[str, Any]:
         """Add a feature to a project. Returns the new feature."""
-        return call(api.post, f"/projects/{project_id}/features", {"name": name})
+        return api.post(f"/projects/{project_id}/features", {"name": name})
 
     @server.tool(annotations=WRITE)
     def update_feature(feature_id: str, name: str | None = None, notes: str | None = None) -> dict[str, Any]:
         """Rename a feature and/or REPLACE its whole notes text. To add to the notes, use
         append_feature_notes instead. Returns the updated feature with notes."""
-        body = {k: v for k, v in {"name": name, "notes": notes}.items() if v is not None}
+        body = _body({"name": name, "notes": notes})
         if not body:
             raise ToolError("pass name and/or notes")
-        return call(api.put, f"/features/{feature_id}", body)
+        return api.put(f"/features/{feature_id}", body)
 
     @server.tool(annotations=WRITE)
     def append_feature_notes(feature_id: str, text: str) -> dict[str, Any]:
@@ -203,9 +208,9 @@ def build_server(api: NexusApi) -> MCPServer:
         notes; call get_feature for the full text."""
         if not text.strip():
             raise ToolError("text is empty")
-        existing = call(api.get, f"/features/{feature_id}").get("notes") or ""
+        existing = api.get(f"/features/{feature_id}").get("notes") or ""
         notes = f"{existing.rstrip()}\n\n{text.strip()}" if existing.strip() else text.strip()
-        feature = call(api.put, f"/features/{feature_id}", {"notes": notes})
+        feature = api.put(f"/features/{feature_id}", {"notes": notes})
         return {"id": feature["id"], "notes_updated_at": feature.get("notes_updated_at")}
 
     @server.tool(annotations=READ)
@@ -215,12 +220,12 @@ def build_server(api: NexusApi) -> MCPServer:
         """Tasks, oldest first, filtered by any of project_id, feature_id and status (a task
         matches if its status is any of the listed ones). With no filters, returns every task."""
         statuses = ",".join(status) if status else None
-        return call(api.get, "/tasks", project_id=project_id, feature_id=feature_id, status=statuses)
+        return api.get("/tasks", project_id=project_id, feature_id=feature_id, status=statuses)
 
     @server.tool(annotations=READ)
     def get_task(task_id: str) -> dict[str, Any]:
         """One task: title, description, status, due_at, completed_at, project_id, feature_id."""
-        return call(api.get, f"/tasks/{task_id}")
+        return api.get(f"/tasks/{task_id}")
 
     @server.tool(annotations=WRITE)
     def create_task(
@@ -238,9 +243,9 @@ def build_server(api: NexusApi) -> MCPServer:
             if project_id and project_id != feature_project:
                 raise ToolError(f"feature {feature_id} belongs to project {feature_project}, not {project_id}")
             project_id = feature_project
-        body = {"title": title, "project_id": project_id, "feature_id": feature_id,
-                "description": description, "due_at": due_at}  # fmt: skip
-        return call(api.post, "/tasks", {k: v for k, v in body.items() if v is not None})
+        body = _body({"title": title, "project_id": project_id, "feature_id": feature_id,
+                      "description": description, "due_at": due_at})  # fmt: skip
+        return api.post("/tasks", body)
 
     @server.tool(annotations=WRITE)
     def update_task(
@@ -255,18 +260,13 @@ def build_server(api: NexusApi) -> MCPServer:
         """Change a task; only the fields you pass change. `clear` empties fields (e.g.
         ["due_at"]). Moving to a feature also moves the task to that feature's project.
         Returns only {id, status, updated_at}; call get_task for the full task."""
-        fields = {"title": title, "description": description, "status": status,
-                  "feature_id": feature_id, "due_at": due_at}  # fmt: skip
-        body: dict[str, Any] = {k: v for k, v in fields.items() if v is not None}
-        for name in clear or []:
-            if name in body:
-                raise ToolError(f"{name} is both set and cleared")
-            body[name] = None
+        body = _body({"title": title, "description": description, "status": status,
+                      "feature_id": feature_id, "due_at": due_at}, clear)  # fmt: skip
         if feature_id:
             body["project_id"] = project_of_feature(feature_id)
         if not body:
             raise ToolError("nothing to change")
-        task = call(api.put, f"/tasks/{task_id}", body)
+        task = api.put(f"/tasks/{task_id}", body)
         return {"id": task["id"], "status": task["status"], "updated_at": task.get("updated_at")}
 
     @server.tool(annotations=READ)
@@ -277,7 +277,7 @@ def build_server(api: NexusApi) -> MCPServer:
         with recurring_event_id set is an occurrence of a series (it also carries
         original_start_at and the series' rrule); edit it with update_event and a scope.
         All-day events (all_day true) span local midnights of their timezone, end exclusive."""
-        return call(api.get, "/events", start=start, end=end)
+        return api.get("/events", start=start, end=end)
 
     @server.tool(annotations=WRITE)
     def create_event(
@@ -295,9 +295,10 @@ def build_server(api: NexusApi) -> MCPServer:
         all-day event must start at midnight of its first day and end at midnight after
         its last, in its timezone. rrule makes it repeat: an RFC 5545 RRULE body without
         the "RRULE:" prefix, e.g. "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=10". Returns the new event."""
-        body = {"title": title, "start_at": start_at, "end_at": end_at, "all_day": all_day,
-                "description": description, "category": category, "timezone": timezone, "rrule": rrule}  # fmt: skip
-        return call(api.post, "/events", {k: v for k, v in body.items() if v is not None})
+        body = _body({"title": title, "start_at": start_at, "end_at": end_at, "all_day": all_day,
+                      "description": description, "category": category, "timezone": timezone,
+                      "rrule": rrule})  # fmt: skip
+        return api.post("/events", body)
 
     @server.tool(annotations=WRITE)
     def update_event(
@@ -327,13 +328,8 @@ def build_server(api: NexusApi) -> MCPServer:
         whole series). There is no default scope. rrule can't be changed here.
 
         Returns only {id, updated_at}; re-read with list_events."""
-        fields = {"title": title, "description": description, "category": category, "start_at": start_at,
-                  "end_at": end_at, "all_day": all_day, "timezone": timezone, "rrule": rrule}  # fmt: skip
-        body: dict[str, Any] = {k: v for k, v in fields.items() if v is not None}
-        for name in clear or []:
-            if name in body:
-                raise ToolError(f"{name} is both set and cleared")
-            body[name] = None
+        body = _body({"title": title, "description": description, "category": category, "start_at": start_at,
+                      "end_at": end_at, "all_day": all_day, "timezone": timezone, "rrule": rrule}, clear)  # fmt: skip
 
         if recurring_event_id or original_start_at:
             if not (recurring_event_id and original_start_at):
@@ -342,10 +338,7 @@ def build_server(api: NexusApi) -> MCPServer:
                 raise ToolError("editing a recurring occurrence needs scope: this, following or all")
             if rrule is not None:
                 raise ToolError("rrule can only be changed on a plain event")
-            if not body:
-                raise ToolError("nothing to change")
-            start = urllib.parse.quote(original_start_at, safe="")
-            event = call(api.put, f"/events/{recurring_event_id}/occurrences/{start}", {**body, "scope": scope})
+            path = f"/events/{recurring_event_id}/occurrences/{urllib.parse.quote(original_start_at, safe='')}"
         else:
             if not event_id:
                 raise ToolError("pass event_id, or recurring_event_id + original_start_at + scope")
@@ -355,9 +348,10 @@ def build_server(api: NexusApi) -> MCPServer:
                 raise ToolError(
                     f"{event_id} is an occurrence of a series: pass its recurring_event_id, original_start_at and scope"
                 )
-            if not body:
-                raise ToolError("nothing to change")
-            event = call(api.put, f"/events/{event_id}", body)
+            path = f"/events/{event_id}"
+        if not body:
+            raise ToolError("nothing to change")
+        event = api.put(path, {**body, "scope": scope} if scope else body)
         return {"id": event["id"], "updated_at": event.get("updated_at")}
 
     return server
