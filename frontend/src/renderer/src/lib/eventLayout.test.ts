@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { layoutDays, layoutDaysWithMarkers, overlapsRange, Timed } from "./eventLayout";
+import { layoutDays, overlapsRange, Timed } from "./eventLayout";
+import { local } from "./testDates";
 
 type Item = Timed & { id: string };
 
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 // Items on 2026-09-30 (a Wednesday) by "HH:MM" strings.
 const at = (hhmm: string): Date => {
     const [h, m] = hhmm.split(":").map(Number);
@@ -11,8 +11,12 @@ const at = (hhmm: string): Date => {
 };
 const item = (id: string, start: string, end: string): Item => ({ id, start_at: at(start), end_at: at(end) });
 
+// Event segments alone, without markers.
+const segmentsOf = (items: Item[], rangeStart: Date, days: number) =>
+    layoutDays(items, [], rangeStart, days, { markerMinutes: 0, headerMinutes: 0 }).segments;
+
 const layoutOneDay = (items: Item[]) => {
-    const segments = layoutDays(items, local(2026, 9, 30), 1);
+    const segments = segmentsOf(items, local(2026, 9, 30), 1);
     return Object.fromEntries(segments.map((s) => [s.item.id, { column: s.column, columns: s.columns }]));
 };
 
@@ -85,7 +89,7 @@ describe("layoutDays clusters", () => {
 describe("layoutDays segments", () => {
     it("splits an event crossing midnight into clipped per-day segments", () => {
         const late: Item = { id: "late", start_at: at("22:00"), end_at: local(2026, 10, 1, 2, 0) };
-        const segments = layoutDays([late], local(2026, 9, 30), 2);
+        const segments = segmentsOf([late], local(2026, 9, 30), 2);
         expect(segments).toHaveLength(2);
         expect(segments[0]).toMatchObject({
             dayIndex: 0,
@@ -114,14 +118,14 @@ describe("layoutDays segments", () => {
 
     it("doesn't spill an event ending at midnight into the next day", () => {
         const evening: Item = { id: "e", start_at: at("20:00"), end_at: local(2026, 10, 1) };
-        const segments = layoutDays([evening], local(2026, 9, 30), 2);
+        const segments = segmentsOf([evening], local(2026, 9, 30), 2);
         expect(segments).toHaveLength(1);
         expect(segments[0]).toMatchObject({ dayIndex: 0, endMin: 24 * 60, clippedEnd: false });
     });
 
     it("covers every day of a multi-day event", () => {
         const trip: Item = { id: "trip", start_at: local(2026, 9, 27, 12), end_at: local(2026, 10, 1, 12) };
-        const segments = layoutDays([trip], local(2026, 9, 27), 7);
+        const segments = segmentsOf([trip], local(2026, 9, 27), 7);
         expect(segments.map((s) => [s.dayIndex, s.startMin, s.endMin])).toEqual([
             [0, 720, 1440],
             [1, 0, 1440],
@@ -133,18 +137,18 @@ describe("layoutDays segments", () => {
 
     it("uses wall-clock minutes on a DST day", () => {
         const morning: Item = { id: "m", start_at: local(2026, 3, 8, 9), end_at: local(2026, 3, 8, 10) };
-        const [seg] = layoutDays([morning], local(2026, 3, 8), 1);
+        const [seg] = segmentsOf([morning], local(2026, 3, 8), 1);
         expect([seg.startMin, seg.endMin]).toEqual([540, 600]);
     });
 });
 
-describe("layoutDaysWithMarkers", () => {
+describe("layoutDays markers", () => {
     // Markers ~22 minutes tall; event headers ~37 minutes.
     const opts = { markerMinutes: 22.5, headerMinutes: 37.5 };
     const marker = (id: string, hhmm: string) => ({ item: id, at: at(hhmm) });
     // Events by column; markers by fractions of the day column.
     const layout = (items: Item[], markers: { item: string; at: Date }[]) => {
-        const result = layoutDaysWithMarkers(items, markers, local(2026, 9, 30), 1, opts);
+        const result = layoutDays(items, markers, local(2026, 9, 30), 1, opts);
         return Object.fromEntries([
             ...result.segments.map((s) => [s.item.id, { column: s.column, columns: s.columns }]),
             ...result.markers.map((m) => [m.item, { left: m.left, width: m.width }]),
@@ -152,7 +156,7 @@ describe("layoutDaysWithMarkers", () => {
     };
 
     it("puts markers at the same time side by side, not stacked", () => {
-        const { markers } = layoutDaysWithMarkers(
+        const { markers } = layoutDays(
             [],
             [marker("a", "09:00"), marker("b", "09:00"), marker("c", "09:00")],
             local(2026, 9, 30),
@@ -236,12 +240,12 @@ describe("layoutDaysWithMarkers", () => {
     });
 
     it("pulls a late marker up to fit before midnight", () => {
-        const { markers } = layoutDaysWithMarkers([], [marker("t", "23:50")], local(2026, 9, 30), 1, opts);
+        const { markers } = layoutDays([], [marker("t", "23:50")], local(2026, 9, 30), 1, opts);
         expect(markers[0].startMin).toBe(24 * 60 - 22.5);
     });
 
     it("places markers in their own day and drops ones outside the range", () => {
-        const { markers } = layoutDaysWithMarkers(
+        const { markers } = layoutDays(
             [],
             [
                 { item: "wed", at: at("09:00") },

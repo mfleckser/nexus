@@ -1,4 +1,4 @@
-import { RefObject, useEffect, useRef } from "react";
+import { RefObject, useEffect, useEffectEvent } from "react";
 import { AUTO_SCROLL, edgeVelocity } from "@renderer/lib/autoScroll";
 
 // The drag's pointer position comes from dragover, which fires on whatever is under the
@@ -21,10 +21,7 @@ export default function useDragAutoScroll(
     active: boolean,
     onScrolled?: (x: number, y: number) => void,
 ): void {
-    const onScrolledRef = useRef(onScrolled);
-    useEffect(() => {
-        onScrolledRef.current = onScrolled;
-    });
+    const scrolled = useEffectEvent((x: number, y: number) => onScrolled?.(x, y));
 
     useEffect(() => {
         const el = ref.current;
@@ -79,7 +76,7 @@ export default function useDragAutoScroll(
             const { scrollLeft, scrollTop } = el;
             el.scrollBy(Math.trunc(stepX), Math.trunc(stepY));
             if (el.scrollLeft !== scrollLeft || el.scrollTop !== scrollTop) {
-                onScrolledRef.current?.(pointer.x, pointer.y);
+                scrolled(pointer.x, pointer.y);
             }
         };
         let frame = requestAnimationFrame(tick);

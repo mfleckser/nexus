@@ -4,9 +4,8 @@
 import copy
 import unittest
 
-from app_case import AppTestCase
+from event_case import LA, EventTestCase
 
-LA = "America/Los_Angeles"
 # Midnights in LA: PDT (UTC-7) until Sun 2026-11-01, PST (UTC-8) after.
 OCT_30 = "2026-10-30T07:00:00Z"
 OCT_31 = "2026-10-31T07:00:00Z"
@@ -21,23 +20,12 @@ NY_OCT_31 = "2026-10-31T04:00:00Z"
 MIDNIGHT_ERROR = "an all-day event must start and end at midnight in its timezone"
 
 
-class AllDayCase(AppTestCase):
-    def create(self, status=201, **body):
-        body.setdefault("title", "Trip")
-        body.setdefault("timezone", LA)
-        res = self.client.post("/api/v1/events", json=body)
-        self.assertEqual(res.status_code, status, res.get_json())
-        return res.get_json()
+class AllDayCase(EventTestCase):
+    DEFAULTS = {"title": "Trip", "timezone": LA}
+    WINDOW = ("2026-10-28T00:00:00Z", "2026-11-10T00:00:00Z")
 
     def put(self, path, body, status=200):
-        res = self.client.put(f"/api/v1/events/{path}", json=body)
-        self.assertEqual(res.status_code, status, res.get_json())
-        return res.get_json()
-
-    def events(self, start="2026-10-28T00:00:00Z", end="2026-11-10T00:00:00Z"):
-        res = self.client.get(f"/api/v1/events?start={start}&end={end}")
-        self.assertEqual(res.status_code, 200)
-        return res.get_json()
+        return self.request("PUT", f"/api/v1/events/{path}", body, status)
 
 
 class AllDayTest(AllDayCase):
@@ -223,20 +211,6 @@ class AllDayTest(AllDayCase):
                 self.assertEqual(evs[1]["start_at"], "2026-10-31T16:00:00+00:00")
                 self.assertEqual(evs[1]["end_at"], "2026-10-31T17:00:00+00:00")
 
-    def test_kind_change_on_same_instants_drops_overrides(self):
-        # A legacy timed midnight-to-midnight series with a moved occurrence.
-        m = self.create(start_at=OCT_30, end_at=OCT_31, rrule="FREQ=DAILY;COUNT=3")
-        self.put(
-            f"{m['id']}/occurrences/{OCT_31}",
-            {"scope": "this", "start_at": "2026-10-31T17:00:00Z", "end_at": "2026-10-31T19:00:00Z"},
-        )
-        # Made all-day from another occurrence without moving it: the moved
-        # 10 AM override can't become an all-day row off midnight.
-        self.put(f"{m['id']}/occurrences/{OCT_30}", {"scope": "all", "all_day": True})
-        evs = self.events()
-        self.assertTrue(all(e["all_day"] for e in evs))
-        self.assertEqual([e["start_at"] for e in evs], [f"{d[:-1]}+00:00" for d in (OCT_30, OCT_31, NOV_1)])
-
 
 class AllDayRecurringEditTest(AllDayCase):
     """All-day rules combined with recurring edits that carry exceptions along
@@ -251,10 +225,6 @@ class AllDayRecurringEditTest(AllDayCase):
     def all_day_daily(self, count=5):
         return self.create(all_day=True, start_at=OCT_30, end_at=OCT_31, rrule=f"FREQ=DAILY;COUNT={count}")
 
-    def cancel(self, master_id, start):
-        res = self.client.delete(f"/api/v1/events/{master_id}/occurrences/{start}?scope=this")
-        self.assertEqual(res.status_code, 200, res.get_json())
-
     def spans(self, evs=None):
         return [(e["start_at"], e["end_at"], bool(e["all_day"])) for e in (evs or self.events())]
 
@@ -263,7 +233,7 @@ class AllDayRecurringEditTest(AllDayCase):
 
     def test_kind_change_drops_overrides_and_keeps_cancelled_days(self):
         m = self.timed_daily()
-        self.cancel(m["id"], "2026-11-02T17:00:00Z")
+        self.delete_occ(m["id"], "2026-11-02T17:00:00Z")
         occ = f"{m['id']}/occurrences/2026-10-31T16:00:00Z"
         self.put(
             occ,
@@ -307,7 +277,7 @@ class AllDayRecurringEditTest(AllDayCase):
                 with self.subTest(all_day=all_day, scope=scope):
                     self.db.tables["events"].clear()
                     m = make()
-                    self.cancel(m["id"], cancelled)
+                    self.delete_occ(m["id"], cancelled)
                     row = self.put(
                         f"{m['id']}/occurrences/{slot}",
                         {"scope": scope, "all_day": all_day, "start_at": start, "end_at": end},
@@ -323,7 +293,7 @@ class AllDayRecurringEditTest(AllDayCase):
         # Timed 9 AM from Fri Oct 30 -> all-day from Sat Oct 31: every day moves
         # one later, so the cancelled Sun Nov 1 becomes a cancelled Mon Nov 2.
         m = self.timed_daily()
-        self.cancel(m["id"], "2026-11-01T17:00:00Z")
+        self.delete_occ(m["id"], "2026-11-01T17:00:00Z")
         row = self.put(
             f"{m['id']}/occurrences/2026-10-30T16:00:00Z",
             {"scope": "all", "all_day": True, "start_at": OCT_31, "end_at": NOV_1},
@@ -341,7 +311,7 @@ class AllDayRecurringEditTest(AllDayCase):
         m = self.create(
             start_at="2026-06-09T16:00:00Z", end_at="2026-06-09T17:00:00Z", rrule="FREQ=MONTHLY;BYDAY=2TU;COUNT=3"
         )
-        self.cancel(m["id"], "2026-07-14T16:00:00Z")
+        self.delete_occ(m["id"], "2026-07-14T16:00:00Z")
         row = self.put(
             f"{m['id']}/occurrences/2026-06-09T16:00:00Z",
             {"scope": "all", "all_day": True, "start_at": "2026-06-10T07:00:00Z", "end_at": "2026-06-11T07:00:00Z"},
@@ -354,7 +324,7 @@ class AllDayRecurringEditTest(AllDayCase):
         # Timed 9 AM in LA -> all-day in New York: the cancelled Mon Nov 2 is
         # cancelled on New York's Nov 2 (EST by then).
         m = self.timed_daily()
-        self.cancel(m["id"], "2026-11-02T17:00:00Z")
+        self.delete_occ(m["id"], "2026-11-02T17:00:00Z")
         row = self.put(
             f"{m['id']}/occurrences/2026-10-30T16:00:00Z",
             {"scope": "all", "all_day": True, "timezone": NY, "start_at": NY_OCT_30, "end_at": NY_OCT_31},
@@ -374,21 +344,27 @@ class AllDayRecurringEditTest(AllDayCase):
         self.assertEqual(row["exdates"], [])
         self.assertEqual(len(self.events()), 4)
 
-    def test_kind_change_on_same_instants_keeps_exdates(self):
+    def test_kind_change_on_same_instants_drops_overrides_and_keeps_exdates(self):
+        # A legacy timed midnight-to-midnight series with a moved occurrence.
         m = self.create(start_at=OCT_30, end_at=OCT_31, rrule="FREQ=DAILY;COUNT=3")
-        self.cancel(m["id"], NOV_1)
-        self.put(f"{m['id']}/occurrences/{OCT_31}", {"scope": "this", "title": "Renamed"})
+        self.delete_occ(m["id"], NOV_1)
+        self.put(
+            f"{m['id']}/occurrences/{OCT_31}",
+            {"scope": "this", "start_at": "2026-10-31T17:00:00Z", "end_at": "2026-10-31T19:00:00Z"},
+        )
+        # Made all-day from another occurrence without moving it: the moved
+        # 10 AM override can't become an all-day row off midnight.
         self.put(f"{m['id']}/occurrences/{OCT_30}", {"scope": "all", "all_day": True})
         self.assertEqual(self.overrides(), [])
         self.assertEqual(self.db.rows[0]["exdates"], ["2026-11-01T07:00:00+00:00"])
-        self.assertEqual(
-            [e["start_at"] for e in self.events()], ["2026-10-30T07:00:00+00:00", "2026-10-31T07:00:00+00:00"]
-        )
+        evs = self.events()
+        self.assertTrue(all(e["all_day"] for e in evs))
+        self.assertEqual([e["start_at"] for e in evs], ["2026-10-30T07:00:00+00:00", "2026-10-31T07:00:00+00:00"])
 
     def test_following_kind_change_keeps_earlier_exceptions(self):
         m = self.timed_daily()
         self.put(f"{m['id']}/occurrences/2026-10-30T16:00:00Z", {"scope": "this", "title": "Early"})
-        self.cancel(m["id"], "2026-11-02T17:00:00Z")
+        self.delete_occ(m["id"], "2026-11-02T17:00:00Z")
         self.put(f"{m['id']}/occurrences/2026-11-01T17:00:00Z", {"scope": "this", "title": "Late"})
         self.put(
             f"{m['id']}/occurrences/2026-10-31T16:00:00Z",
@@ -412,7 +388,7 @@ class AllDayRecurringEditTest(AllDayCase):
 
     def test_following_on_all_day_series_carries_exceptions(self):
         m = self.all_day_daily()
-        self.cancel(m["id"], NOV_2)
+        self.delete_occ(m["id"], NOV_2)
         self.put(f"{m['id']}/occurrences/{NOV_1}", {"scope": "this", "title": "Special"})
         self.put(
             f"{m['id']}/occurrences/{NOV_3}",
@@ -485,7 +461,7 @@ class AllDayRecurringEditTest(AllDayCase):
 
     def test_cross_zone_all_day_series_carries_exceptions(self):
         m = self.all_day_daily(count=3)
-        self.cancel(m["id"], OCT_31)
+        self.delete_occ(m["id"], OCT_31)
         self.put(f"{m['id']}/occurrences/{NOV_1}", {"scope": "this", "title": "Last"})
         occ = f"{m['id']}/occurrences/{OCT_30}"
 

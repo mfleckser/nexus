@@ -1,6 +1,6 @@
-import axios, { AxiosError, Method } from "axios";
+import axios, { AxiosError } from "axios";
 import { API_PREFIX, httpFailure, nexusHeaders } from "@nexus/shared";
-import type { ApiResult } from "../shared/ipc";
+import type { ApiMethod, ApiResult } from "../shared/ipc";
 
 // Backend location + token come from frontend/.env (see .env.example) and are
 // baked into the main-process build; the renderer never sees them.
@@ -16,6 +16,9 @@ const client = axios.create({
     // must never redirect the request elsewhere.
     allowAbsoluteUrls: false,
 });
+
+const METHODS: ApiMethod[] = ["get", "post", "put", "delete"];
+const isApiMethod = (method: unknown): method is ApiMethod => METHODS.includes(method as ApiMethod);
 
 // API paths are backend-relative ("/tasks", "/events/<id>?scope=all").
 function isApiPath(path: unknown): path is string {
@@ -35,10 +38,10 @@ function errorResult(err: unknown): ApiResult {
     return { ok: false, status: null, message: err instanceof Error ? err.message : String(err) };
 }
 
-export async function apiRequest(method: Method, path: unknown, body?: unknown): Promise<ApiResult> {
-    if (!isApiPath(path)) {
-        return { ok: false, status: null, message: `Invalid API path: ${String(path)}` };
-    }
+// Arguments come from the renderer over IPC, so they're checked here.
+export async function apiRequest(method: unknown, path: unknown, body?: unknown): Promise<ApiResult> {
+    if (!isApiMethod(method)) return { ok: false, status: null, message: `Invalid API method: ${String(method)}` };
+    if (!isApiPath(path)) return { ok: false, status: null, message: `Invalid API path: ${String(path)}` };
     try {
         const res = await client.request({ method, url: path, data: body });
         return { ok: true, data: res.data };

@@ -72,6 +72,7 @@
     cancelled occurrences go in master `exdates`.
   - Frontend never mutates recurring rows via plain `/events/<id>` — always
     `/events/<master>/occurrences/<original_start>` with scope `this|following|all`.
+    (A plain PUT on a master is an "all" edit of its first occurrence.)
   - Multi-row edits are atomic: the service computes every row change and sends them
     as ops to the `apply_event_writes` RPC (one transaction; mirrored in the fake).
     Its `relink_tasks` op moves time-blocked tasks to another event in the same edit.

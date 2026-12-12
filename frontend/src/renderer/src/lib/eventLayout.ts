@@ -70,7 +70,7 @@ export type DayMarker<M> = {
     width: number;
 };
 
-export type MarkerLayout = {
+type MarkerLayout = {
     // Marker height, in grid minutes.
     markerMinutes: number;
     // Height of an event chip's title + time header, in grid minutes. Markers
@@ -181,15 +181,10 @@ function segmentSlot<T extends Timed>(seg: DaySegment<T>, headerMinutes: number)
 }
 
 // Lays out `items` over `days` consecutive day columns starting at local
-// midnight `rangeStart`.
-export function layoutDays<T extends Timed>(items: T[], rangeStart: Date, days: number): DaySegment<T>[] {
-    return layoutDaysWithMarkers(items, [], rangeStart, days, { markerMinutes: 0, headerMinutes: 0 }).segments;
-}
-
-// layoutDays, plus `markers` placed at their instants (`at`) in the same
+// midnight `rangeStart`, and `markers` at their instants (`at`) in the same
 // columns: side by side with each other and with event headers they'd cover,
 // over event bodies. Markers outside the range are dropped.
-export function layoutDaysWithMarkers<T extends Timed, M>(
+export function layoutDays<T extends Timed, M>(
     items: T[],
     markers: { item: M; at: Date }[],
     rangeStart: Date,

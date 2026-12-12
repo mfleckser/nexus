@@ -20,6 +20,9 @@ export type Task = {
     event_id: string | null;
 };
 
+// A task with a due date: the ones the calendar shows.
+export type DueTask = Task & { due_at: Date };
+
 export type CalendarEvent = {
     id: string;
     created_at: Date;

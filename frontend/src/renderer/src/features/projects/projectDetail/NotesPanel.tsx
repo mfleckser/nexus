@@ -1,84 +1,57 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import "./notesPanel.css";
-
-const AUTOSAVE_DELAY = 800;
+import { useProjects } from "../useProjects";
+import useAutosave from "@renderer/hooks/useAutosave";
+import useReportError, { errorMessage } from "@renderer/hooks/useReportError";
+import NotesEditor from "./NotesEditor";
 
 type NotesPanelProps = {
-    // undefined until loaded.
-    notes: string | undefined;
-    // Set when loading failed.
-    loadError: string | null;
-    onRetry: () => void;
-    // Reports its own failures.
-    onSave: (notes: string) => Promise<void>;
+    // Key the panel by project id: it loads that project's notes once, on mount.
+    projectId: string;
+    // Closed panels stay mounted (hidden), so the notes load with the page and
+    // reopening shows the editor's own text, not a stale copy.
+    open: boolean;
 };
 
-function NotesPanel({ notes, loadError, onRetry, onSave }: NotesPanelProps): React.JSX.Element {
-    // null until the server's notes arrive. After that the editor owns the
-    // text, so the post-save echo through the provider can't clobber newer
-    // keystrokes.
-    const [draft, setDraft] = useState<string | null>(notes ?? null);
-    if (draft === null && notes !== undefined) setDraft(notes);
+// Plain-text project notes in a sidebar. Autosaves after typing pauses and on close.
+function NotesPanel({ projectId, open }: NotesPanelProps): React.JSX.Element {
+    const { loadProjectNotes, updateProject } = useProjects();
+    const reportError = useReportError();
+    const [loadError, setLoadError] = useState<string | null>(null);
+    const { draft, load, edit, flush } = useAutosave((notes) => updateProject(projectId, { notes }), {
+        onError: (err) => reportError("Couldn't save notes", err),
+    });
 
-    // Autosave bookkeeping lives in refs so typing only touches local draft state.
-    const saveTimer = useRef<number | null>(null);
-    // Text typed but not yet handed to onSave.
-    const unsaved = useRef<string | null>(null);
-    const onSaveRef = useRef(onSave);
+    const fetchNotes = useCallback(() => {
+        loadProjectNotes(projectId)
+            .then((notes) => load(notes))
+            .catch((err) => setLoadError(errorMessage(err)));
+    }, [projectId, loadProjectNotes, load]);
+
+    useEffect(fetchNotes, [fetchNotes]);
+
     useEffect(() => {
-        onSaveRef.current = onSave;
-    }, [onSave]);
-
-    // Flush a pending save on unmount (panel closed or navigation mid-debounce).
-    useEffect(
-        () => () => {
-            if (saveTimer.current) clearTimeout(saveTimer.current);
-            if (unsaved.current !== null) void onSaveRef.current(unsaved.current);
-        },
-        [],
-    );
-
-    const handleChange = (value: string) => {
-        setDraft(value);
-        unsaved.current = value;
-        if (saveTimer.current) clearTimeout(saveTimer.current);
-        saveTimer.current = window.setTimeout(() => {
-            const text = unsaved.current;
-            unsaved.current = null;
-            if (text !== null) void onSaveRef.current(text);
-        }, AUTOSAVE_DELAY);
-    };
-
-    let body: React.JSX.Element;
-    if (draft !== null) {
-        body = (
-            <textarea
-                className="np-editor themed-scroll"
-                placeholder="Write project notes…"
-                aria-label="Project notes"
-                value={draft}
-                onChange={(e) => handleChange(e.target.value)}
-            />
-        );
-    } else if (loadError) {
-        body = (
-            <div className="np-loading np-error" role="alert">
-                <span>Couldn&apos;t load notes: {loadError}</span>
-                <button type="button" className="np-retry" onClick={onRetry}>
-                    Retry
-                </button>
-            </div>
-        );
-    } else {
-        body = <div className="np-loading">Loading notes…</div>;
-    }
+        if (!open) void flush();
+    }, [open, flush]);
 
     return (
-        <aside className="np-container">
+        <aside className="np-container" hidden={!open}>
             <div className="np-header">
                 <span className="np-title">Notes</span>
             </div>
-            <div className="np-panel">{body}</div>
+            <div className="np-panel">
+                <NotesEditor
+                    draft={draft}
+                    loadError={loadError}
+                    onRetry={() => {
+                        setLoadError(null);
+                        fetchNotes();
+                    }}
+                    onChange={edit}
+                    label="Project notes"
+                    placeholder="Write project notes…"
+                />
+            </div>
         </aside>
     );
 }

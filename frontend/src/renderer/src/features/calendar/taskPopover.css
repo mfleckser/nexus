@@ -1,18 +1,6 @@
 .task-popover {
-    position: fixed;
-    z-index: 100;
-    pointer-events: auto;
     width: 300px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-default);
     border-top: 3px solid var(--pillar-task);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    padding: 14px;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
-    max-height: calc(100vh - 16px);
-    overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 10px;
@@ -23,34 +11,14 @@
     padding: 0;
 }
 
+.tp-header .task-check-btn {
+    margin-top: 2px;
+}
+
 .tp-header {
     display: flex;
     align-items: flex-start;
     gap: 8px;
-}
-
-.tp-check {
-    width: 16px;
-    height: 16px;
-    margin-top: 2px;
-    flex-shrink: 0;
-    padding: 0;
-    border-radius: 50%;
-    border: 1.5px solid var(--border-strong);
-    background: transparent;
-    cursor: pointer;
-    transition:
-        border-color 0.1s,
-        background-color 0.1s;
-}
-
-.tp-check:hover {
-    border-color: var(--pillar-task);
-}
-
-.task-popover.done .tp-check {
-    background: var(--pillar-task);
-    border-color: var(--pillar-task);
 }
 
 .tp-title {
@@ -139,21 +107,15 @@
     color: var(--text-primary);
 }
 
-.tp-time-block-label {
+.tp-time-block .field-label {
     flex-shrink: 0;
     white-space: nowrap;
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.6px;
-    text-transform: uppercase;
-    color: var(--text-muted);
 }
 
 .tp-block-time {
     padding: 0;
     border: none;
     background: none;
-    font-family: var(--font-sans);
     font-size: 12px;
     color: var(--accent);
     cursor: pointer;

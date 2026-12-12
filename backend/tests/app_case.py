@@ -25,10 +25,9 @@ class AppTestCase(unittest.TestCase):
     def setUp(self):
         self.db = FakeSupabase()
         for module in PATCHED_MODULES:
-            if hasattr(module, "supabase"):
-                patcher = mock.patch.object(module, "supabase", self.db)
-                patcher.start()
-                self.addCleanup(patcher.stop)
+            patcher = mock.patch.object(module, "supabase", self.db)
+            patcher.start()
+            self.addCleanup(patcher.stop)
         self.app = create_app()
         self.client = self.app.test_client()
         self.client.environ_base["HTTP_AUTHORIZATION"] = f"Bearer {os.environ['NEXUS_API_TOKEN']}"

@@ -1,6 +1,6 @@
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py311"  # the Pi's Python (README, Deploy)
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]

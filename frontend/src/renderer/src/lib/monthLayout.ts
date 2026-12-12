@@ -8,7 +8,7 @@ export const isBarItem = (item: DayItem): boolean => {
     return first.getTime() !== last.getTime();
 };
 
-export type MonthDay<T> = {
+type MonthDay<T> = {
     // The day's single-day items that fit, and the slot each sits in.
     items: { item: T; row: number }[];
     // Items of the day that don't fit (bars and single-day items), and the

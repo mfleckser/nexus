@@ -1,3 +1,7 @@
+import "@renderer/components/button.css";
+import "./popover.css";
+import "@renderer/components/taskCheck.css";
+import "@renderer/components/form.css";
 import "./taskPopover.css";
 import { RefObject, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -7,7 +11,7 @@ import { useProjects } from "@renderer/features/projects/useProjects";
 import { useEvents } from "@renderer/features/calendar/useEvents";
 import TaskForm from "@renderer/components/TaskForm";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
-import { formatDueDisplay, toDatetimeLocal } from "@renderer/lib/time";
+import { formatDueDisplay } from "@renderer/lib/time";
 import { timeBlockSummary } from "@renderer/lib/timeBlocks";
 import useDismiss from "@renderer/hooks/useDismiss";
 import usePopoverPosition, { PopoverAnchor } from "@renderer/hooks/usePopoverPosition";
@@ -54,6 +58,8 @@ function TaskPopover({
     const reportError = useReportError();
 
     const done = task.status === "complete";
+    const blocked = task.status === "blocked";
+    const cancelled = task.status === "cancelled";
     const project = task.project_id ? projects.find((p) => p.id === task.project_id) : undefined;
     const timeBlock = timeBlockSummary(task, events);
     const canBlockTime = !timeBlock && task.status !== "complete" && task.status !== "cancelled";
@@ -63,7 +69,7 @@ function TaskPopover({
     return (
         <div
             ref={rootRef}
-            className={`task-popover themed-scroll${done ? " done" : ""}`}
+            className={`popover task-popover themed-scroll${done ? " done" : ""}`}
             style={{ left, top }}
             role="dialog"
             aria-label={task.title}
@@ -71,13 +77,9 @@ function TaskPopover({
             {editing ? (
                 <TaskForm
                     submitLabel="Save"
-                    initialTitle={task.title}
-                    initialDescription={task.description ?? ""}
-                    initialDueAt={toDatetimeLocal(task.due_at)}
-                    onSubmit={(v) => {
-                        updateTask(task.id, { title: v.title, description: v.description, due_at: v.dueAt }).catch(
-                            (err) => reportError("Couldn't save task", err),
-                        );
+                    task={task}
+                    onSubmit={(values) => {
+                        updateTask(task.id, values).catch((err) => reportError("Couldn't save task", err));
                         setEditing(false);
                     }}
                     onCancel={() => setEditing(false)}
@@ -87,7 +89,7 @@ function TaskPopover({
                     <div className="tp-header">
                         <button
                             type="button"
-                            className="tp-check"
+                            className={`task-check-btn${done ? " is-done" : ""}${blocked ? " is-blocked" : ""}${cancelled ? " is-cancelled" : ""}`}
                             aria-label={done ? "Mark incomplete" : "Mark complete"}
                             onClick={onToggleComplete}
                         />
@@ -109,7 +111,7 @@ function TaskPopover({
                     )}
                     {(timeBlock || canBlockTime) && (
                         <div className="tp-time-block">
-                            <span className="tp-time-block-label">Time block</span>
+                            <span className="field-label field-label-sm">Time block</span>
                             {timeBlock ? (
                                 <span>{timeBlock}</span>
                             ) : (
@@ -125,16 +127,12 @@ function TaskPopover({
                     <div className="tp-actions">
                         <button
                             type="button"
-                            className="task-form-btn task-form-btn-danger"
+                            className="btn btn-sm btn-danger-outline"
                             onClick={() => setConfirmDelete(true)}
                         >
                             Delete
                         </button>
-                        <button
-                            type="button"
-                            className="task-form-btn task-form-btn-secondary"
-                            onClick={() => setEditing(true)}
-                        >
+                        <button type="button" className="btn btn-sm btn-secondary" onClick={() => setEditing(true)}>
                             Edit
                         </button>
                     </div>

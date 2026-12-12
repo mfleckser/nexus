@@ -11,8 +11,10 @@ const REFRESH_MS = 5 * 60 * 1000;
 
 // Loads the features of every project with main-view tasks in a feature, so the
 // calendar and task list can show feature names (useTaskFeatureName). Mounted
-// once by the page that shows those views (Home).
-export function useLoadTaskFeatures(): void {
+// once by the page that shows those views (Home). With `projectId` (a project
+// board), only that project's tasks count, hidden from the main view or not, and
+// its features are loaded even when no task has one.
+export function useLoadTaskFeatures(projectId?: string): void {
     const { tasks } = useTasks();
     const { projects, featuresByProjectId, loadFeatures } = useProjects();
     const reportError = useReportError();
@@ -20,12 +22,13 @@ export function useLoadTaskFeatures(): void {
     // Feature ids already fetched for since the last refresh (see projectsToLoadFeatures).
     const requestedRef = useRef(new Set<string>());
 
-    // Tasks of known projects shown in the main view (hidden projects' tasks
-    // don't render, so their features aren't fetched).
+    // The board's tasks, or those of known projects shown in the main view (hidden
+    // projects' tasks don't render there, so their features aren't fetched).
     const shownTasks = useMemo(() => {
+        if (projectId) return tasks.filter((t) => t.project_id === projectId);
         const shown = new Set(projects.filter((p) => p.show_tasks_in_main_view).map((p) => p.id));
         return tasks.filter((t) => t.project_id !== null && shown.has(t.project_id));
-    }, [tasks, projects]);
+    }, [tasks, projects, projectId]);
 
     const load = useCallback(
         (projectIds: string[]) => {
@@ -40,7 +43,8 @@ export function useLoadTaskFeatures(): void {
     const refreshAll = useEffectEvent(() => {
         requestedRef.current.clear();
         // With nothing counted as loaded, this is every project with a featured task.
-        load(projectsToLoadFeatures(shownTasks, {}, requestedRef.current));
+        const ids = projectsToLoadFeatures(shownTasks, {}, requestedRef.current);
+        load(projectId ? [projectId] : ids);
     });
     useEffect(() => refreshAll(), [now]);
 

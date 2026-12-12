@@ -4,7 +4,8 @@ what the services use. Timestamps are stored the way PostgREST returns them
 mimicked because the API maps them to status codes: NOT NULL (23502), CHECK
 (23514: allowed values, non-blank titles, events end after start), UNIQUE
 (23505), FK to a missing master (23503), invalid uuid / timestamp text
-(22P02 / 22007), and FK on-delete cascade / set null.
+(22P02 / 22007), FK on-delete cascade / set null, and generated columns
+(features.has_notes).
 `rpc("apply_event_writes")` mirrors the SQL function of that name,
 all-or-nothing like a Postgres transaction, incl. its stale-write guard (PT409)."""
 
@@ -33,6 +34,7 @@ TABLES = {
         "nonblank": {"title"},
         "checks": {"created_via": CREATED_VIA},
         "unique": ("recurring_event_id", "original_start_at"),  # deferrable in SQL
+        "row_check": lambda r: _instant(r["end_at"]) > _instant(r["start_at"]),
     },
     "tasks": {
         "defaults": {
@@ -63,6 +65,7 @@ TABLES = {
         "not_null": {"project_id", "name"},
         "nonblank": {"name"},
         "checks": {"created_via": CREATED_VIA},
+        "generated": {"has_notes": lambda r: bool(r["notes"] and re.search(r"\S", r["notes"]))},
     },
 }  # fmt: skip
 
@@ -182,8 +185,8 @@ class _Query:
         bound = _instant(m.group(1))
         return self._filter(lambda r: r["recurrence_end_at"] is None or _instant(r["recurrence_end_at"]) > bound)
 
-    def order(self, column, desc=False):
-        self.ordering.append((column, desc))
+    def order(self, column):
+        self.ordering.append(column)
         return self
 
     def limit(self, n):
@@ -200,10 +203,15 @@ class _Query:
             if (allowed is not None and row.get(c) not in allowed) or blank:
                 raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
 
-    def _check_row(self, row):
-        """Multi-column checks, on the row as it would be stored."""
-        if self.table == "events" and _instant(row["end_at"]) <= _instant(row["start_at"]):
-            raise _pg_error("23514", 'new row for relation "events" violates check constraint')
+    def _check_rows(self, rows):
+        """Table CHECKs over whole rows, as they'd be written."""
+        check = TABLES[self.table].get("row_check")
+        if check and not all(check(r) for r in rows):
+            raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
+
+    def _generate(self, row):
+        for col, value_of in TABLES[self.table].get("generated", {}).items():
+            row[col] = value_of(row)
 
     def execute(self):
         if self.db.fail_on == self.op:
@@ -212,8 +220,8 @@ class _Query:
         match = [r for r in rows if all(f(r) for f in self.filters)]
         if self.op == "select":
             # Stable sorts applied last-key-first give multi-column ordering; nulls last.
-            for col, desc in reversed(self.ordering):
-                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(c, r[c]) if r[c] is not None else 0), reverse=desc)
+            for col in reversed(self.ordering):
+                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(c, r[c]) if r[c] is not None else 0))
             out = [{c: r[c] for c in self.columns} if self.columns else r for r in match[: self.row_limit]]
             return _Result(copy.deepcopy(out))
         if self.op == "insert":
@@ -222,7 +230,8 @@ class _Query:
             row.update(copy.deepcopy(TABLES[self.table]["defaults"]))
             row.update({k: _store(k, v) for k, v in self.payload.items()})
             self._check_values(row, row.keys())
-            self._check_row(row)
+            self._check_rows([row])
+            self._generate(row)
             self.db.check_foreign_keys(self.table, [row])
             rows.append(row)
             try:
@@ -236,13 +245,13 @@ class _Query:
                 raise RuntimeError("empty update")  # PostgREST rejects these too
             values = {k: _store(k, v) for k, v in self.payload.items()}
             self._check_values(values, values.keys())
-            for r in match:
-                self._check_row({**r, **values})
             now = self.db.tick()
+            self._check_rows([{**r, **values} for r in match])
             self.db.check_foreign_keys(self.table, [{**r, **values} for r in match])
             before = copy.deepcopy(match)
             for r in match:
                 r.update(values, updated_at=now)
+                self._generate(r)
             try:
                 self.db.check_unique(self.table)
             except PostgrestAPIError:
@@ -266,8 +275,6 @@ class _Rpc:
 
     def execute(self):
         db = self.db
-        if db.fail_on == "rpc":
-            raise RuntimeError("simulated DB failure")
         self._check_expected()
         snapshot = copy.deepcopy(db.tables)
         db.in_rpc = True
@@ -327,8 +334,8 @@ class _Rpc:
 class FakeSupabase:
     def __init__(self):
         self.tables = {name: [] for name in TABLES}
-        self.rows = self.tables["events"]  # back-compat for the event tests
-        self.fail_on = None  # set to "update"/"insert"/"rpc"/... to simulate a failure
+        self.rows = self.tables["events"]  # the event tests' shorthand
+        self.fail_on = None  # set to "update"/"insert"/... to fail that kind of query
         self.fail_after_ops = None  # an rpc fails after applying this many of its ops
         self.in_rpc = False  # unique checks are deferred to the end of an rpc
         self.queries = []  # table names, in call order

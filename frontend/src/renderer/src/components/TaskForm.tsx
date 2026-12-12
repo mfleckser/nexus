@@ -1,32 +1,22 @@
+import "./button.css";
+import "./form.css";
 import "./taskForm.css";
 import { useState } from "react";
-
-export type TaskFormValues = {
-    title: string;
-    description: string | null;
-    dueAt: string | null;
-};
+import { Task } from "@renderer/types";
+import { toDatetimeLocal } from "@renderer/lib/time";
 
 type TaskFormProps = {
     submitLabel: string;
-    onSubmit: (values: TaskFormValues) => void;
+    // When editing: the form starts from this task's values.
+    task?: Task;
+    onSubmit: (values: Pick<Task, "title" | "description" | "due_at">) => void;
     onCancel: () => void;
-    initialTitle?: string;
-    initialDescription?: string;
-    initialDueAt?: string;
 };
 
-function TaskForm({
-    submitLabel,
-    onSubmit,
-    onCancel,
-    initialTitle = "",
-    initialDescription = "",
-    initialDueAt = "",
-}: TaskFormProps): React.JSX.Element {
-    const [title, setTitle] = useState(initialTitle);
-    const [description, setDescription] = useState(initialDescription);
-    const [dueAt, setDueAt] = useState(initialDueAt);
+function TaskForm({ submitLabel, task, onSubmit, onCancel }: TaskFormProps): React.JSX.Element {
+    const [title, setTitle] = useState(task?.title ?? "");
+    const [description, setDescription] = useState(task?.description ?? "");
+    const [dueAt, setDueAt] = useState(toDatetimeLocal(task?.due_at ?? null));
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
@@ -34,8 +24,9 @@ function TaskForm({
         if (!trimmed) return;
         onSubmit({
             title: trimmed,
-            description: description.trim() ? description.trim() : null,
-            dueAt: dueAt ? dueAt : null,
+            description: description.trim() || null,
+            // An offset-less datetime-local value parses as local time.
+            due_at: dueAt ? new Date(dueAt) : null,
         });
     };
 
@@ -52,7 +43,7 @@ function TaskForm({
             }}
         >
             <input
-                className="task-form-input"
+                className="field-input task-form-input"
                 type="text"
                 placeholder="Task title"
                 value={title}
@@ -61,7 +52,7 @@ function TaskForm({
                 required
             />
             <textarea
-                className="task-form-input task-form-textarea"
+                className="field-input task-form-input task-form-textarea"
                 placeholder="Description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
@@ -70,17 +61,17 @@ function TaskForm({
             <label className="task-form-field">
                 <span className="task-form-label">Due</span>
                 <input
-                    className="task-form-input task-form-datetime"
+                    className="field-input task-form-input task-form-datetime"
                     type="datetime-local"
                     value={dueAt}
                     onChange={(e) => setDueAt(e.target.value)}
                 />
             </label>
             <div className="task-form-actions">
-                <button type="button" className="task-form-btn task-form-btn-secondary" onClick={onCancel}>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={onCancel}>
                     Cancel
                 </button>
-                <button type="submit" className="task-form-btn task-form-btn-primary" disabled={!title.trim()}>
+                <button type="submit" className="btn btn-sm btn-primary" disabled={!title.trim()}>
                     {submitLabel}
                 </button>
             </div>

@@ -1,8 +1,25 @@
-import { SidebarIcon, Home as HomeIcon, FolderKanban, Dumbbell, CircleDollarSign, Bot } from "lucide-react";
+import {
+    SidebarIcon,
+    Home as HomeIcon,
+    FolderKanban,
+    Dumbbell,
+    CircleDollarSign,
+    Bot,
+    type LucideIcon,
+} from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import logo from "@renderer/assets/logo.png";
 import "./sidebar.css";
+
+// Items without `to` are placeholders for pillars not built yet; they go Home.
+const NAV_ITEMS: { label: string; icon: LucideIcon; to?: string; end?: boolean }[] = [
+    { label: "Home", icon: HomeIcon, to: "/", end: true },
+    { label: "Projects", icon: FolderKanban, to: "/projects" },
+    { label: "Fitness", icon: Dumbbell },
+    { label: "Finances", icon: CircleDollarSign },
+    { label: "AI Assistance", icon: Bot },
+];
 
 function Sidebar(): React.JSX.Element {
     const [shown, setShown] = useState(false);
@@ -26,26 +43,23 @@ function Sidebar(): React.JSX.Element {
                 </button>
             </div>
             <nav className="sidebar-nav">
-                <NavLink to="/" end className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}>
-                    <HomeIcon size={18} className="sidebar-link-icon" />
-                    <span className="sidebar-link-label">Home</span>
-                </NavLink>
-                <NavLink to="/projects" className={({ isActive }) => `sidebar-link${isActive ? " active" : ""}`}>
-                    <FolderKanban size={18} className="sidebar-link-icon" />
-                    <span className="sidebar-link-label">Projects</span>
-                </NavLink>
-                <Link to="/" className="sidebar-link">
-                    <Dumbbell size={18} className="sidebar-link-icon" />
-                    <span className="sidebar-link-label">Fitness</span>
-                </Link>
-                <Link to="/" className="sidebar-link">
-                    <CircleDollarSign size={18} className="sidebar-link-icon" />
-                    <span className="sidebar-link-label">Finances</span>
-                </Link>
-                <Link to="/" className="sidebar-link">
-                    <Bot size={18} className="sidebar-link-icon" />
-                    <span className="sidebar-link-label">AI Assistance</span>
-                </Link>
+                {NAV_ITEMS.map(({ label, icon: Icon, to, end }) => {
+                    const content = (
+                        <>
+                            <Icon size={18} className="sidebar-link-icon" />
+                            <span className="sidebar-link-label">{label}</span>
+                        </>
+                    );
+                    return to ? (
+                        <NavLink key={label} to={to} end={end} className="sidebar-link">
+                            {content}
+                        </NavLink>
+                    ) : (
+                        <Link key={label} to="/" className="sidebar-link">
+                            {content}
+                        </Link>
+                    );
+                })}
             </nav>
         </aside>
     );

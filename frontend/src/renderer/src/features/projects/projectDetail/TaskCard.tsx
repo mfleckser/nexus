@@ -1,10 +1,10 @@
 import { useRef, useState } from "react";
-import { Ellipsis } from "lucide-react";
 import { Task } from "@renderer/types";
 import "./taskCard.css";
+import ActionsMenu from "@renderer/components/ActionsMenu";
 import ConfirmDelete from "@renderer/components/ConfirmDelete";
 import { useTasks } from "@renderer/features/tasks/useTasks";
-import useDismiss, { isDismissableOpen } from "@renderer/hooks/useDismiss";
+import { isDismissableOpen } from "@renderer/hooks/useDismiss";
 import useReportError from "@renderer/hooks/useReportError";
 
 type TaskCardProps = {
@@ -28,8 +28,6 @@ function TaskCard({
     onOpen,
     compact = false,
 }: TaskCardProps): React.JSX.Element {
-    const [menuOpen, setMenuOpen] = useState(false);
-    const menuRef = useRef<HTMLDivElement>(null);
     // Whether a popover or menu (this card's ⋯ menu or any other) was open when the
     // current click began: that click only dismisses it.
     const dismissingRef = useRef(false);
@@ -38,8 +36,6 @@ function TaskCard({
     const reportError = useReportError();
 
     const [showConfirmDelete, setShowConfirmDelete] = useState(false);
-
-    useDismiss(menuRef, () => setMenuOpen(false), { enabled: menuOpen });
 
     return (
         <div
@@ -50,7 +46,7 @@ function TaskCard({
                 e.dataTransfer.setData("text/plain", task.id);
                 onDragStart?.();
             }}
-            onDragEnd={() => onDragEnd?.()}
+            onDragEnd={onDragEnd}
             onMouseDown={() => {
                 dismissingRef.current = isDismissableOpen();
             }}
@@ -59,54 +55,24 @@ function TaskCard({
                 // Clicks inside portaled children (the delete confirm) bubble here
                 // through the React tree; only clicks on the card itself count.
                 if (!e.currentTarget.contains(target)) return;
-                if (dismissingRef.current || target.closest(".task-card-menu-container")) return;
+                if (dismissingRef.current || target.closest(".actions-menu")) return;
                 onOpen?.();
             }}
         >
             <div className="task-card-header">
                 <span className="task-card-title">{task.title}</span>
-                <div className="task-card-menu-container" ref={menuRef}>
-                    <button
-                        type="button"
-                        className={`task-card-menu-btn${menuOpen ? " open" : ""}`}
-                        aria-label="Task actions"
-                        aria-haspopup="menu"
-                        aria-expanded={menuOpen}
-                        onClick={() => setMenuOpen((prev) => !prev)}
-                    >
-                        <Ellipsis size={15} />
-                    </button>
-                    {menuOpen && (
-                        <div className="task-card-menu">
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    onEdit?.();
-                                }}
-                            >
-                                Edit
-                            </button>
-                            <button
-                                type="button"
-                                className="task-card-menu-danger"
-                                onClick={() => {
-                                    setMenuOpen(false);
-                                    setShowConfirmDelete(true);
-                                }}
-                            >
-                                Delete
-                            </button>
-                        </div>
-                    )}
-                </div>
+                <ActionsMenu
+                    label="Task actions"
+                    actions={[
+                        { label: "Edit", onSelect: () => onEdit?.() },
+                        { label: "Delete", danger: true, onSelect: () => setShowConfirmDelete(true) },
+                    ]}
+                />
             </div>
             {!compact && task.description && <p className="task-card-desc">{task.description}</p>}
             {showConfirmDelete && (
                 <ConfirmDelete
-                    onClose={() => {
-                        setShowConfirmDelete(false);
-                    }}
+                    onClose={() => setShowConfirmDelete(false)}
                     onDelete={() => {
                         deleteTask(task.id).catch((err) => reportError("Couldn't delete task", err));
                         setShowConfirmDelete(false);

@@ -1,0 +1,44 @@
+/* Round completion toggle. Size via --check-size; ring via --check-ring. */
+
+.task-check-btn {
+    --check-size: 16px;
+    --check-ring: var(--border-strong);
+    width: var(--check-size);
+    height: var(--check-size);
+    flex-shrink: 0;
+    padding: 0;
+    border-radius: 50%;
+    border: 1.5px solid var(--check-ring);
+    background: transparent;
+    cursor: pointer;
+    transition:
+        border-color 0.1s,
+        background-color 0.1s;
+}
+
+.task-check-btn:hover {
+    border-color: var(--pillar-task);
+}
+
+/* Calendar chips: mint ring at rest, soft fill on hover. */
+.task-check-btn.tint-hover {
+    --check-ring: var(--pillar-task);
+}
+
+.task-check-btn.tint-hover:hover {
+    background: color-mix(in srgb, var(--pillar-task) 35%, transparent);
+}
+
+.task-check-btn.is-done {
+    background: var(--pillar-task);
+    border-color: var(--pillar-task);
+}
+
+.task-check-btn.is-blocked {
+    border-color: var(--status-warning);
+}
+
+.task-check-btn.is-cancelled {
+    border-style: dashed;
+    border-color: var(--text-muted);
+}

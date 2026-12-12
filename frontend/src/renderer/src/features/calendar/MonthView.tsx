@@ -1,11 +1,12 @@
+import "./dayHeader.css";
 import "./monthView.css";
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { CalendarEvent, Task } from "@renderer/types";
+import { CalendarEvent, DueTask, Task } from "@renderer/types";
 import AllDayChip from "@renderer/features/calendar/AllDayChip";
 import MonthEventItem from "@renderer/features/calendar/MonthEventItem";
 import MonthTaskItem from "@renderer/features/calendar/MonthTaskItem";
-import { ALL_DAY_ROW_PX, DAY_NAMES } from "@renderer/features/calendar/constants";
-import { addDays, calendarDaysBetween } from "@renderer/lib/time";
+import { ALL_DAY_ROW_PX } from "@renderer/features/calendar/constants";
+import { addDays, calendarDaysBetween, DAY_NAMES } from "@renderer/lib/time";
 import { overlapsRange } from "@renderer/lib/eventLayout";
 import { isBarItem, layoutMonthWeek } from "@renderer/lib/monthLayout";
 import { tasksForEvent } from "@renderer/lib/timeBlocks";
@@ -19,9 +20,7 @@ const MONTH_BOTTOM_PAD_PX = 2;
 const DEFAULT_SLOTS = 3;
 
 // A single-day item of a day cell, in start order.
-type MonthEntry =
-    | { kind: "event"; event: CalendarEvent; at: Date }
-    | { kind: "task"; task: Task & { due_at: Date }; at: Date };
+type MonthEntry = { kind: "event"; event: CalendarEvent; at: Date } | { kind: "task"; task: DueTask; at: Date };
 
 const entryTitle = (e: MonthEntry): string => (e.kind === "event" ? e.event.title : e.task.title);
 
@@ -45,7 +44,7 @@ type MonthViewProps = {
     month: number;
     events: CalendarEvent[];
     // Due tasks in the grid's days.
-    dueTasks: (Task & { due_at: Date })[];
+    dueTasks: DueTask[];
     // Time-blocked tasks by event_id (tasksByEventId).
     linkedTasks: Map<string, Task[]>;
     isToday: (d: Date) => boolean;

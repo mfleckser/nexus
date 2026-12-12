@@ -14,7 +14,7 @@ import anyio
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
-from server import NexusApi, load_config
+from server import NexusApi, build_server, load_config
 
 HERE = Path(__file__).resolve().parent
 
@@ -45,7 +45,8 @@ async def main() -> int:
                 return (data["result"] if set(data) == {"result"} else data), text
 
             tools = {t.name for t in (await session.list_tools()).tools}
-            check("tools listed", len(tools) == 14, str(sorted(tools)))
+            expected = {t.name for t in await build_server(api).list_tools()}
+            check("tools listed", tools == expected, str(sorted(tools ^ expected)))
 
             got, _ = await call("get_project", project_id=project["id"])
             check("get_project", got and got["title"] == "ZZ test MCP smoke")

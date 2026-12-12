@@ -31,6 +31,15 @@ class ProjectsTest(AppTestCase):
         self.assertEqual(self.request("DELETE", f"/api/v1/features/{f['id']}")["id"], f["id"])
         self.assertEqual(self.request("DELETE", f"/api/v1/projects/{p['id']}")["id"], p["id"])
 
+    def test_lists_are_ordered_by_creation(self):
+        projects = [self.create(title=str(i))["id"] for i in range(3)]
+        features = [self.add_feature(projects[0], name=str(i))["id"] for i in range(3)]
+        # Shuffle storage order (as an UPDATE can in Postgres); the API must still return oldest first.
+        self.db.tables["projects"].reverse()
+        self.db.tables["features"].reverse()
+        self.assertEqual([p["id"] for p in self.request("GET", "/api/v1/projects")], projects)
+        self.assertEqual([f["id"] for f in self.request("GET", f"/api/v1/projects/{projects[0]}/features")], features)
+
     def test_create_validation(self):
         for body in [
             {"description": "no title"},

@@ -1,19 +1,11 @@
 import { createNexusClient, Transport } from "@nexus/shared";
+import type { ApiMethod } from "../../../shared/ipc";
 
 // Requests go through the main process (window.api), which adds the backend
-// origin, token and client name.
-const ipcTransport: Transport = ({ method, path, body }) => {
-    switch (method) {
-        case "GET":
-            return window.api.apiGet(path);
-        case "POST":
-            return window.api.apiPost(path, body);
-        case "PUT":
-            return window.api.apiPut(path, body);
-        case "DELETE":
-            return window.api.apiDelete(path);
-    }
-};
+// origin, token and client name. The shared client speaks uppercase methods;
+// the IPC channel uses lowercase, and main checks them.
+const ipcTransport: Transport = ({ method, path, body }) =>
+    window.api.request(method.toLowerCase() as ApiMethod, path, body);
 
 export const api = createNexusClient(ipcTransport);
 

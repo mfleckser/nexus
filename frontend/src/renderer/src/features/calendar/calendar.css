@@ -13,7 +13,6 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px 12px;
-    font-family: var(--font-sans);
 }
 
 .header-left {
@@ -30,7 +29,6 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     padding: 6px 14px;
-    font-family: inherit;
     font-size: 13px;
     font-weight: 500;
     white-space: nowrap;
@@ -40,32 +38,6 @@
         border-color 0.1s;
 }
 
-.new-event-button {
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
-    padding: 6px 14px;
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 600;
-    white-space: nowrap;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.new-event-button:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.new-event-button:active {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
-}
-
 .today-button:hover {
     background: var(--bg-hover);
     border-color: var(--border-strong);
@@ -73,6 +45,11 @@
 
 .today-button:active {
     background: var(--bg-active);
+}
+
+.new-event-button {
+    font-weight: 600;
+    white-space: nowrap;
 }
 
 .nav-group {
@@ -88,7 +65,6 @@
     color: var(--text-secondary);
     border: none;
     padding: 4px 12px;
-    font-family: inherit;
     font-size: 18px;
     line-height: 1;
     cursor: pointer;
@@ -119,49 +95,9 @@
     white-space: nowrap;
 }
 
-.select-wrapper {
-    position: relative;
-    display: inline-flex;
-}
-
 .view-select {
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
     padding: 6px 30px 6px 12px;
-    font-family: inherit;
-    font-size: 13px;
     font-weight: 500;
-    cursor: pointer;
-    appearance: none;
-    -webkit-appearance: none;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.view-select:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-
-.view-select:focus {
-    outline: none;
-    border-color: var(--border-focus);
-}
-
-.select-wrapper::after {
-    content: "";
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    border-right: 1.5px solid var(--text-secondary);
-    border-bottom: 1.5px solid var(--text-secondary);
-    transform: translateY(-70%) rotate(45deg);
-    pointer-events: none;
 }
 
 #week-container {
@@ -170,8 +106,6 @@
     display: grid;
     grid-template-columns: 52px repeat(var(--day-count), 1fr);
     grid-template-rows: auto auto 1fr;
-    font-family: var(--font-sans);
-    /* height: 100%; */
     width: 100%;
     background: var(--bg-surface);
     color: var(--text-primary);
@@ -203,35 +137,6 @@
     cursor: default;
 }
 
-.day-name {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.8px;
-}
-
-.date-num {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    font-size: 18px;
-    font-weight: 400;
-    color: var(--text-primary);
-}
-
-.today-header .day-name {
-    color: var(--accent);
-}
-
-.today-header .date-num {
-    background-color: var(--accent);
-    color: var(--text-on-accent);
-    font-weight: 600;
-}
 
 .all-day-gutter {
     border-bottom: 1px solid var(--border-default);
@@ -268,32 +173,39 @@
     pointer-events: none;
 }
 
-/* One all-day event; --all-day-row (ALL_DAY_ROW_PX) is set on the container. */
+/* Shared chip shell (timed event + all-day bar). */
+.event-chip,
 .all-day-chip {
     position: absolute;
     box-sizing: border-box;
-    height: calc(var(--all-day-row) - 2px);
-    margin: 2px 2px 0;
-    display: flex;
-    align-items: center;
-    gap: 3px;
-    padding: 0 6px;
     background: color-mix(in srgb-linear, var(--chip-background) 30%, transparent 70%);
     border-left: 3px solid var(--pillar-calendar);
     border-radius: var(--radius-sm);
     box-shadow: var(--shadow-sm);
     color: var(--text-primary);
     font-size: 12px;
-    font-weight: 600;
     cursor: pointer;
     pointer-events: auto;
     transition: background-color 0.1s;
 }
 
+.event-chip:hover,
+.event-chip-adjusting,
 .all-day-chip:hover,
 .all-day-chip-dragging {
     background: var(--chip-background);
     color: var(--text-on-accent);
+}
+
+/* One all-day event; --all-day-row (ALL_DAY_ROW_PX) is set on the container. */
+.all-day-chip {
+    height: calc(var(--all-day-row) - 2px);
+    margin: 2px 2px 0;
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 0 6px;
+    font-weight: 600;
 }
 
 .all-day-chip:hover .event-chip-repeat,
@@ -347,6 +259,7 @@
 }
 
 .day-events {
+    position: relative;
     display: grid;
     grid-template-columns: 52px repeat(var(--day-count), 1fr);
 }
@@ -381,10 +294,6 @@
     cursor: pointer;
 }
 
-.day-events {
-    position: relative;
-}
-
 .events-overlay {
     position: absolute;
     top: 0;
@@ -397,30 +306,18 @@
 }
 
 .event-chip {
-    position: absolute;
-    box-sizing: border-box;
-    background: color-mix(in srgb-linear, var(--chip-background) 30%, transparent 70%);
-    border-left: 3px solid var(--pillar-calendar);
-    border-radius: var(--radius-sm);
-    box-shadow: var(--shadow-sm);
-    color: var(--text-primary);
     padding: 2px 6px;
-    font-size: 12px;
     line-height: 1.2;
     overflow: hidden;
-    cursor: pointer;
-    pointer-events: auto;
-    transition: background-color 0.1s;
-}
-
-.event-chip:hover,
-.event-chip-adjusting {
-    background: var(--chip-background);
-    color: var(--text-on-accent);
 }
 
 .event-chip-adjusting {
     cursor: ns-resize;
+}
+
+/* Above later chips and task pins (taskPin.css) it is dragged over. */
+.event-chip-dragging {
+    z-index: 3;
 }
 
 .event-chip-title {

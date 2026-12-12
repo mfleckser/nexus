@@ -21,8 +21,8 @@
   - "Floating panel on app bg": panels use `--bg-surface` with
     `--radius-lg` + `1px solid --border-default` + `--shadow-md`, placed inside
     a padded container with `--bg-app`. Calendar follows this pattern
-    (`Calendar.tsx` → `#calendar-container` padding wrapper, `#week-container`
-    rounded panel).
+    (`Calendar.tsx` → `#calendar-container` padding wrapper, `WeekView.tsx` →
+    `#week-container` rounded panel).
   - Subtle grid lines use `--border-subtle`; structural dividers use
     `--border-default`; emphasized edges use `--border-strong`.
   - Hover states swap to `--bg-hover`; active/selected to `--bg-active` or
@@ -31,7 +31,9 @@
     element. Default scrollbars are hidden in calendar's vertical scroll.
 
   **Per-feature CSS lives next to the component** (e.g. `calendar.css`
-  alongside `Calendar.tsx`). One CSS file per logical view. File names: components
+  alongside `Calendar.tsx`). One CSS file per logical view. Shared primitives
+  used by several views (`button.css`, `form.css`, `select.css`, `taskCheck.css`,
+  `actionsMenu.css`) live under `components/`. File names: components
   PascalCase (`TaskForm.tsx`), CSS and non-component modules camelCase
   (`taskForm.css`, `useNow.ts`), directories camelCase. Avoid global
   utility sprawl; tokens + locally-scoped class names is enough at this size.

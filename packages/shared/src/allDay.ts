@@ -58,9 +58,12 @@ function zoneOffset(instant: Date, timeZone: string): number {
 // inverse of wallDate.
 export function zonedMidnight(day: Date, timeZone: string): Date {
     const utc = Date.UTC(day.getFullYear(), day.getMonth(), day.getDate());
-    // Second pass corrects for an offset change between the guess and midnight.
-    const guess = utc - zoneOffset(new Date(utc), timeZone);
-    return new Date(utc - zoneOffset(new Date(guess), timeZone));
+    // The second pass corrects for an offset change between the guess and
+    // midnight. Where a DST jump skips midnight it lands on the day before;
+    // the day then begins at the first guess, the end of the jump.
+    const first = new Date(utc - zoneOffset(new Date(utc), timeZone));
+    const second = new Date(utc - zoneOffset(first, timeZone));
+    return wallDate(second, timeZone).getTime() === day.getTime() ? second : first;
 }
 
 // Last instant of [start, end) (start itself if empty): an end exactly at

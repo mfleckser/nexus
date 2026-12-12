@@ -1,19 +1,6 @@
 .new-event-popover {
-    position: fixed;
-    z-index: 100;
-    pointer-events: auto;
     width: 320px;
-    background: var(--bg-elevated);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-lg);
-    padding: 14px;
-    font-family: var(--font-sans);
-    color: var(--text-primary);
     user-select: none;
-    /* Tall content (custom repeat section) scrolls instead of leaving the viewport. */
-    max-height: calc(100vh - 16px);
-    overflow-y: auto;
 }
 
 .new-event-popover form {
@@ -27,7 +14,6 @@
     border: none;
     border-bottom: 1px solid var(--border-default);
     color: var(--text-primary);
-    font-family: inherit;
     font-size: 16px;
     font-weight: 600;
     padding: 4px 2px;
@@ -44,24 +30,9 @@
 }
 
 .nep-description {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font-family: inherit;
-    font-size: 13px;
     padding: 8px 10px;
     resize: vertical;
     min-height: 44px;
-    transition: border-color 0.1s;
-}
-
-.nep-description::placeholder {
-    color: var(--text-muted);
-}
-
-.nep-description:focus {
-    border-color: var(--border-focus);
 }
 
 .nep-category-container {
@@ -71,47 +42,9 @@
 }
 
 .nep-category-option {
-    cursor: pointer;
-    color: var(--text-secondary);
-    background-color: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-pill);
     padding: 4px 12px;
     text-transform: capitalize;
     font-size: 14px;
-    font-weight: 500;
-    font-family: inherit;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.nep-category-option:hover {
-    background-color: var(--bg-hover);
-    border-color: var(--border-strong);
-    color: var(--text-primary);
-}
-
-.nep-category-option-selected,
-.nep-category-option-selected:hover {
-    background-color: var(--accent-muted);
-    border-color: var(--accent-border);
-    color: var(--accent);
-}
-
-.nep-field-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.nep-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.6px;
 }
 
 .nep-datetime {
@@ -120,21 +53,10 @@
 }
 
 .nep-input {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-primary);
-    font-family: inherit;
-    font-size: 13px;
     padding: 6px 10px;
     flex: 1;
     min-width: 0;
     color-scheme: dark;
-    transition: border-color 0.1s;
-}
-
-.nep-input:focus {
-    border-color: var(--border-focus);
 }
 
 .nep-label-row {
@@ -150,31 +72,8 @@
 }
 
 .nep-chip {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-pill);
-    color: var(--text-secondary);
-    font-family: inherit;
     font-size: 12px;
-    font-weight: 500;
     padding: 4px 12px;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.nep-chip:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-}
-
-.nep-chip-active {
-    background: var(--accent-muted);
-    border-color: var(--accent-border);
-    color: var(--accent);
 }
 
 .nep-chip-small {
@@ -189,54 +88,9 @@
 
 /* ===== Repeat ===== */
 
-.nep-select-wrapper {
-    position: relative;
-    display: flex;
-}
-
 .nep-select-grow {
     flex: 1;
     min-width: 0;
-}
-
-.nep-select {
-    width: 100%;
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    padding: 6px 30px 6px 10px;
-    font-family: inherit;
-    font-size: 13px;
-    cursor: pointer;
-    appearance: none;
-    -webkit-appearance: none;
-    text-overflow: ellipsis;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.nep-select:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-
-.nep-select:focus {
-    border-color: var(--border-focus);
-}
-
-.nep-select-wrapper::after {
-    content: "";
-    position: absolute;
-    right: 12px;
-    top: 50%;
-    width: 6px;
-    height: 6px;
-    border-right: 1.5px solid var(--text-secondary);
-    border-bottom: 1.5px solid var(--text-secondary);
-    transform: translateY(-70%) rotate(45deg);
-    pointer-events: none;
 }
 
 .nep-repeat-custom {
@@ -250,7 +104,7 @@
 }
 
 .nep-repeat-custom .nep-input,
-.nep-repeat-custom .nep-select {
+.nep-repeat-custom .select {
     background: var(--bg-elevated);
 }
 
@@ -325,52 +179,4 @@
 .nep-btn-delete:hover {
     border-radius: var(--radius-md);
     background-color: var(--bg-hover);
-}
-
-.nep-btn {
-    border-radius: var(--radius-md);
-    font-family: inherit;
-    font-size: 13px;
-    font-weight: 500;
-    padding: 6px 14px;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s,
-        color 0.1s;
-}
-
-.nep-btn-secondary {
-    background: transparent;
-    border: 1px solid var(--border-default);
-    color: var(--text-secondary);
-}
-
-.nep-btn-secondary:hover {
-    background: var(--bg-hover);
-    color: var(--text-primary);
-    border-color: var(--border-strong);
-}
-
-.nep-btn-primary {
-    background: var(--accent);
-    border: 1px solid var(--accent);
-    color: var(--text-on-accent);
-}
-
-.nep-btn-primary:hover:not(:disabled) {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.nep-btn-primary:active:not(:disabled) {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
-}
-
-.nep-btn-primary:disabled {
-    background: var(--bg-active);
-    border-color: var(--border-default);
-    color: var(--text-disabled);
-    cursor: not-allowed;
 }

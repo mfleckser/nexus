@@ -1,4 +1,4 @@
-import "@renderer/components/taskForm.css";
+import "@renderer/components/button.css";
 import "./taskDetailModal.css";
 import Modal from "@renderer/components/Modal";
 import { Task } from "@renderer/types";
@@ -24,9 +24,7 @@ function TaskDetailModal({ task, featureName, onEdit, onClose }: TaskDetailModal
                         <span className="td-sep">·</span>
                     </>
                 )}
-                <span className={`td-status td-status-${task.status}`}>
-                    {TASK_STATUS_LABELS[task.status] ?? task.status}
-                </span>
+                <span className={`td-status td-status-${task.status}`}>{TASK_STATUS_LABELS[task.status]}</span>
                 <span className="td-sep">·</span>
                 <span>{task.due_at ? `Due ${formatDueDisplay(task.due_at)}` : "No due date"}</span>
             </div>
@@ -38,7 +36,7 @@ function TaskDetailModal({ task, featureName, onEdit, onClose }: TaskDetailModal
                     <span>Created {formatDateDisplay(task.created_at)}</span>
                     {task.completed_at && <span>Completed {formatDateDisplay(task.completed_at)}</span>}
                 </div>
-                <button type="button" className="task-form-btn task-form-btn-secondary" onClick={onEdit}>
+                <button type="button" className="btn btn-sm btn-secondary" onClick={onEdit}>
                     Edit
                 </button>
             </div>

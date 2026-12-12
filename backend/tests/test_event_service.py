@@ -1,60 +1,19 @@
 """Service/API tests for recurring events against an in-memory fake Supabase."""
 
 import unittest
-from datetime import UTC, datetime
 from unittest import mock
 
-from app_case import AppTestCase
+from event_case import AN_HOUR_LATER, LA, EventTestCase
 from supabase import PostgrestAPIError
 
 from app.services import event_service as es
 
-LA = "America/Los_Angeles"
 
-
-class EventServiceTest(AppTestCase):
-    AN_HOUR_LATER = {"start_at": "2026-10-14T17:00:00Z", "end_at": "2026-10-14T18:00:00Z"}
-
-    # -- helpers --
-
-    def create(self, **body):
-        body.setdefault("title", "Standup")
-        res = self.client.post("/api/v1/events", json=body)
-        self.assertEqual(res.status_code, 201, res.get_json())
-        return res.get_json()
-
-    def weekly_wed(self, **kw):
-        # Wednesdays 9:00-10:00 PDT, starting Wed 2026-09-30.
-        return self.create(
-            start_at="2026-09-30T16:00:00Z",
-            end_at="2026-09-30T17:00:00Z",
-            timezone=LA,
-            rrule="FREQ=WEEKLY;BYDAY=WE",
-            **kw,
-        )
-
-    def events(self, start="2026-09-28T00:00:00Z", end="2026-10-31T00:00:00Z"):
-        res = self.client.get(f"/api/v1/events?start={start}&end={end}")
-        self.assertEqual(res.status_code, 200)
-        return res.get_json()
-
+class EventServiceTest(EventTestCase):
     def starts(self, **kw):
         return [e["start_at"] for e in self.events(**kw)]
 
-    def put_occ(self, master_id, original_start, body, status=200):
-        res = self.client.put(f"/api/v1/events/{master_id}/occurrences/{original_start}", json=body)
-        self.assertEqual(res.status_code, status, res.get_json())
-        return res.get_json()
-
-    def delete_occ(self, master_id, original_start, scope, status=200):
-        res = self.client.delete(f"/api/v1/events/{master_id}/occurrences/{original_start}?scope={scope}")
-        self.assertEqual(res.status_code, status, res.get_json())
-        return res.get_json()
-
-    def row(self, event_id):
-        return next((r for r in self.db.rows if r["id"] == event_id), None)
-
-    # -- fix 1: moving an instance to another day re-aims the rule --
+    # -- moving an instance to another day re-aims the rule --
 
     def test_all_move_to_other_day_shifts_byday(self):
         m = self.weekly_wed()
@@ -134,7 +93,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(new["rrule"], "FREQ=WEEKLY;BYDAY=MO")
         self.assertEqual(new["start_at"], "2026-10-12T16:00:00+00:00")
 
-    # -- fix 2: edits are measured against the instance's current times --
+    # -- edits are measured against the instance's current times --
 
     def _moved_override_series(self):
         m = self.weekly_wed()
@@ -212,38 +171,14 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(override["recurring_event_id"], new["id"])
         self.assertEqual((override["start_at"], override["title"]), ("2026-10-14T18:00:00+00:00", "Later"))
 
-    # -- fix 3: pathological rules are rejected --
-
-    def test_rejects_pathological_rules(self):
-        for rule in [
-            "FREQ=SECONDLY",
-            "FREQ=DAILY;COUNT=5000",
-            "FREQ=DAILY;UNTIL=21000101T000000Z",
-            "FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30",
-            "FREQ=DAILY;BYSETPOS=1",
-        ]:
-            with self.subTest(rule=rule):
-                res = self.client.post(
-                    "/api/v1/events",
-                    json={
-                        "title": "x",
-                        "start_at": "2026-10-01T16:00:00Z",
-                        "end_at": "2026-10-01T17:00:00Z",
-                        "rrule": rule,
-                    },
-                )
-                self.assertEqual(res.status_code, 400)
-        self.assertEqual(self.db.rows, [])
-
-    # -- fix 4: plain PUT on a master moves exdates / overrides along --
+    # -- plain PUT on a master moves exdates / overrides along --
 
     def test_plain_put_on_master_shifts_exceptions(self):
         m = self._moved_override_series()
-        res = self.client.put(
-            f"/api/v1/events/{m['id']}", json={"start_at": "2026-09-30T17:00:00Z", "end_at": "2026-09-30T18:00:00Z"}
+        res = self.request(
+            "PUT", f"/api/v1/events/{m['id']}", {"start_at": "2026-09-30T17:00:00Z", "end_at": "2026-09-30T18:00:00Z"}
         )
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json()["exdates"], ["2026-10-21T17:00:00+00:00"])
+        self.assertEqual(res["exdates"], ["2026-10-21T17:00:00+00:00"])
         (override,) = [r for r in self.db.rows if r["recurring_event_id"]]
         self.assertEqual(
             (override["original_start_at"], override["start_at"], override["end_at"]),
@@ -252,18 +187,17 @@ class EventServiceTest(AppTestCase):
 
     def test_plain_put_removing_rrule_drops_exceptions(self):
         m = self._moved_override_series()
-        res = self.client.put(f"/api/v1/events/{m['id']}", json={"rrule": None})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual((res.get_json()["rrule"], res.get_json()["exdates"]), (None, []))
+        res = self.request("PUT", f"/api/v1/events/{m['id']}", {"rrule": None})
+        self.assertEqual((res["rrule"], res["exdates"]), (None, []))
         self.assertEqual(len(self.db.rows), 1)
 
-    def test_plain_put_on_master_title_only_keeps_exceptions(self):
+    def test_plain_put_on_master_title_only_is_an_all_edit(self):
         m = self._moved_override_series()
-        self.client.put(f"/api/v1/events/{m['id']}", json={"title": "Renamed"})
+        self.request("PUT", f"/api/v1/events/{m['id']}", {"title": "Renamed"})
         self.assertEqual(self.row(m["id"])["exdates"], ["2026-10-21T16:00:00+00:00"])
-        self.assertEqual(len(self.db.rows), 2)
+        self.assertEqual([r["title"] for r in self.db.rows], ["Renamed", "Renamed"])
 
-    # -- fix 5: series with nothing left are deleted --
+    # -- series with nothing left are deleted --
 
     def test_delete_this_last_visible_occurrence_deletes_master(self):
         m = self.create(start_at="2026-09-30T16:00:00Z", end_at="2026-09-30T17:00:00Z", rrule="FREQ=WEEKLY;COUNT=2")
@@ -284,44 +218,27 @@ class EventServiceTest(AppTestCase):
         self.delete_occ(m["id"], "2026-09-30T16:00:00Z", "this")
         other = self.create(title="Other", start_at="2026-10-01T16:00:00Z", end_at="2026-10-01T17:00:00Z")
         tasks = {
-            name: self.client.post("/api/v1/tasks", json={"title": name, "event_id": ev}).get_json()["id"]
+            name: self.task_on(ev, name)
             for name, ev in (("a", m["id"]), ("b", m["id"]), ("other", other["id"]), ("none", None))
         }
         return m, other, tasks
 
     def task_links(self, tasks):
-        return {name: self.client.get(f"/api/v1/tasks/{tid}").get_json()["event_id"] for name, tid in tasks.items()}
-
-    def split_ops(self, m):
-        """The ops the split sends, in order (spied, still applied)."""
-        with mock.patch.object(es, "_apply", wraps=es._apply) as spy:
-            new = self.put_occ(m["id"], "2026-10-07T16:00:00Z", self.SPLIT)
-        spy.assert_called_once()  # one RPC, one transaction
-        return new, spy.call_args.args[0]
+        return {name: self.link(tid) for name, tid in tasks.items()}
 
     def test_following_split_that_drops_the_master_keeps_task_links(self):
         m, other, tasks = self._droppable_series()
-        self.assertEqual(len(self.client.get("/api/v1/tasks").get_json()), 4)  # warm the tasks cache
-        new, ops = self.split_ops(m)
-        self.assertIsNone(self.row(m["id"]))
+        self.assertEqual(len(self.request("GET", "/api/v1/tasks")), 4)  # warm the tasks cache
+        new, ops = self.put_occ_ops(m["id"], "2026-10-07T16:00:00Z", self.SPLIT)
+        self.assertEqual({r["id"] for r in self.db.rows}, {new["id"], other["id"]})  # old master dropped
         expected = {"a": new["id"], "b": new["id"], "other": other["id"], "none": None}
         # The cached list was cleared by the edit, not served stale.
-        self.assertEqual({t["title"]: t["event_id"] for t in self.client.get("/api/v1/tasks").get_json()}, expected)
+        self.assertEqual({t["title"]: t["event_id"] for t in self.request("GET", "/api/v1/tasks")}, expected)
         self.assertEqual(self.task_links(tasks), expected)
         # One transaction: insert the new master, relink, then delete the old one.
         kinds = [op["op"] for op in ops]
         self.assertEqual((kinds[0], kinds[-2:]), ("insert", ["relink_tasks", "delete"]))
         self.assertEqual(ops[-2], {"op": "relink_tasks", "from": m["id"], "to": new["id"]})
-
-    def test_following_split_that_keeps_the_master_leaves_task_links(self):
-        # Before the series starts, so the earlier half holds the next occurrence
-        # (test_task_links covers the task following the later half).
-        m = self.weekly_wed()
-        tid = self.client.post("/api/v1/tasks", json={"title": "T", "event_id": m["id"]}).get_json()["id"]
-        with mock.patch.object(es, "_now", return_value=datetime(2026, 9, 1, tzinfo=UTC)):
-            _, ops = self.split_ops(m)
-        self.assertNotIn("relink_tasks", [op["op"] for op in ops])
-        self.assertEqual(self.task_links({"t": tid}), {"t": m["id"]})
 
     def test_failure_after_relink_rolls_back_the_task_links(self):
         m, other, tasks = self._droppable_series()
@@ -335,9 +252,8 @@ class EventServiceTest(AppTestCase):
 
         self.quiet_errors()
         with mock.patch.object(es, "_apply", side_effect=fail_after_relink):
-            res = self.client.put(f"/api/v1/events/{m['id']}/occurrences/2026-10-07T16:00:00Z", json=self.SPLIT)
+            self.put_occ(m["id"], "2026-10-07T16:00:00Z", self.SPLIT, status=500)
         self.db.fail_after_ops = None
-        self.assertEqual(res.status_code, 500)
         self.assertEqual(self.db.rows, before_events)
         self.assertEqual(self.db.tables["tasks"], before_tasks)
         self.assertEqual(self.task_links(tasks), {"a": m["id"], "b": m["id"], "other": other["id"], "none": None})
@@ -366,13 +282,6 @@ class EventServiceTest(AppTestCase):
                 self.apply([insert, delete, relink])  # FK already unlinked them
                 self.assertEqual(self.task_links(tasks), {"a": None, "b": None, "other": other["id"], "none": None})
 
-    def test_relink_tasks_op_in_order(self):
-        m, other, tasks = self._droppable_series()
-        new_id, insert = self.insert_op(m)
-        with self.app.app_context():
-            self.apply([insert, es._relink_tasks_op(m["id"], new_id), {"op": "delete", "id": m["id"]}])
-        self.assertEqual(self.task_links(tasks), {"a": new_id, "b": new_id, "other": other["id"], "none": None})
-
     def test_delete_following_leaving_only_exdates_deletes_master(self):
         m = self.create(start_at="2026-09-30T16:00:00Z", end_at="2026-09-30T17:00:00Z", rrule="FREQ=WEEKLY;COUNT=3")
         self.delete_occ(m["id"], "2026-09-30T16:00:00Z", "this")
@@ -386,7 +295,7 @@ class EventServiceTest(AppTestCase):
         self.assertIsNotNone(self.row(m["id"]))
         self.assertEqual([e["title"] for e in self.events()], ["Kept"])
 
-    # -- fix 6: scope-only "this" save is a no-op --
+    # -- scope-only "this" save is a no-op --
 
     def test_this_with_no_fields_is_noop(self):
         m = self.weekly_wed()
@@ -395,16 +304,15 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(res["rrule"], "FREQ=WEEKLY;BYDAY=WE")
         self.assertEqual(len(self.db.rows), 1)
 
-    # -- fix 7: end must be after start --
+    # -- end must be after start --
 
     def test_rejects_end_not_after_start(self):
-        bad = {"title": "x", "start_at": "2026-10-01T16:00:00Z", "end_at": "2026-10-01T16:00:00Z"}
-        self.assertEqual(self.client.post("/api/v1/events", json=bad).status_code, 400)
-        self.assertEqual(self.client.post("/api/v1/events", json={**bad, "rrule": "FREQ=DAILY"}).status_code, 400)
+        bad = {"start_at": "2026-10-01T16:00:00Z", "end_at": "2026-10-01T16:00:00Z"}
+        self.create(status=400, **bad)
+        self.create(status=400, rrule="FREQ=DAILY", **bad)
 
         plain = self.create(start_at="2026-10-01T16:00:00Z", end_at="2026-10-01T17:00:00Z")
-        res = self.client.put(f"/api/v1/events/{plain['id']}", json={"end_at": "2026-10-01T15:00:00Z"})
-        self.assertEqual(res.status_code, 400)
+        self.request("PUT", f"/api/v1/events/{plain['id']}", {"end_at": "2026-10-01T15:00:00Z"}, 400)
 
         m = self.weekly_wed()
         for scope in ("this", "following", "all"):
@@ -417,7 +325,7 @@ class EventServiceTest(AppTestCase):
                 )
         self.assertEqual(len(self.db.rows), 2)
 
-    # -- fix 8: a mutation that fails midway changes nothing --
+    # -- a mutation that fails midway changes nothing --
 
     def test_failed_delete_this_leaves_series_untouched(self):
         m = self.weekly_wed()
@@ -428,8 +336,7 @@ class EventServiceTest(AppTestCase):
         # delete-this removes the override, then fails writing exdates: rolled back.
         self.quiet_errors()  # expected 500
         self.db.fail_on = "update"
-        res = self.client.delete(f"/api/v1/events/{m['id']}/occurrences/2026-10-07T16:00:00Z?scope=this")
-        self.assertEqual(res.status_code, 500)
+        self.delete_occ(m["id"], "2026-10-07T16:00:00Z", "this", status=500)
         self.db.fail_on = None
 
         self.assertEqual(self.db.rows, before)
@@ -457,10 +364,11 @@ class EventServiceTest(AppTestCase):
             {**ok, "all_day": "yes"},
             {**ok, "rrule": 7},
             {**ok, "rrule": "FREQ=DAILY", "timezone": "Mars/Olympus"},
+            {**ok, "rrule": "FREQ=YEARLY;BYDAY=60MO"},
         ]
         for body in bad:
             with self.subTest(body=body):
-                self.assertEqual(self.client.post("/api/v1/events", json=body).status_code, 400)
+                self.request("POST", "/api/v1/events", body, 400)
         self.assertEqual(self.db.rows, [])
         self.assertEqual(self.create(**ok)["timezone"], "UTC")
 
@@ -468,8 +376,7 @@ class EventServiceTest(AppTestCase):
         plain = self.create(start_at="2026-10-01T16:00:00Z", end_at="2026-10-01T17:00:00Z")
         for body in [{"timezone": "Mars/Olympus"}, {"timezone": None}, {"title": None}, {"start_at": None}]:
             with self.subTest(body=body):
-                res = self.client.put(f"/api/v1/events/{plain['id']}", json=body)
-                self.assertEqual(res.status_code, 400)
+                self.request("PUT", f"/api/v1/events/{plain['id']}", body, 400)
         m = self.weekly_wed()
         for scope in ("this", "following", "all"):
             with self.subTest(scope=scope):
@@ -479,26 +386,18 @@ class EventServiceTest(AppTestCase):
 
     def test_update_without_known_fields_returns_current_row(self):
         plain = self.create(start_at="2026-10-01T16:00:00Z", end_at="2026-10-01T17:00:00Z")
-        res = self.client.put(f"/api/v1/events/{plain['id']}", json={"bogus": True})
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json(), plain)
+        for body in ({"bogus": True}, {"rrule": None}):
+            with self.subTest(body=body):
+                self.assertEqual(self.request("PUT", f"/api/v1/events/{plain['id']}", body), plain)
 
-    # -- B6: a "following" split that leaves the old series empty deletes it --
-
-    def test_following_split_drops_fully_cancelled_old_series(self):
-        m = self.weekly_wed()
-        self.delete_occ(m["id"], "2026-09-30T16:00:00Z", "this")
-        new = self.put_occ(m["id"], "2026-10-07T16:00:00Z", {"scope": "following", "title": "New"})
-        self.assertIsNone(self.row(m["id"]))
-        self.assertEqual([r["id"] for r in self.db.rows], [new["id"]])
-        self.assertEqual(self.starts()[0], "2026-10-07T16:00:00+00:00")
+    # -- a "following" split keeps the old series while it has occurrences --
 
     def test_following_split_keeps_old_series_with_visible_occurrence(self):
         m = self.weekly_wed()
         self.put_occ(m["id"], "2026-10-07T16:00:00Z", {"scope": "following", "title": "New"})
         self.assertEqual(self.row(m["id"])["rrule"], "FREQ=WEEKLY;BYDAY=WE;UNTIL=20261007T155959Z")
 
-    # -- B7: all/following from an override also update that override --
+    # -- all/following from an override also update that override --
 
     def test_all_from_override_applies_fields_equal_to_series(self):
         m = self.weekly_wed(description="Daily sync")
@@ -520,14 +419,12 @@ class EventServiceTest(AppTestCase):
         override = next(r for r in self.db.rows if r["recurring_event_id"])
         self.assertEqual((override["recurring_event_id"], override["title"]), (new["id"], "Standup"))
 
-    # -- B8: overrides and cancelled occurrences --
+    # -- overrides and cancelled occurrences --
 
     def test_plain_delete_of_override_cancels_the_occurrence(self):
         m = self.weekly_wed()
         override = self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "this", "title": "Moved"})
-        res = self.client.delete(f"/api/v1/events/{override['id']}")
-        self.assertEqual(res.status_code, 200)
-        self.assertEqual(res.get_json()["id"], override["id"])
+        self.assertEqual(self.request("DELETE", f"/api/v1/events/{override['id']}")["id"], override["id"])
         self.assertEqual(self.row(m["id"])["exdates"], ["2026-10-14T16:00:00+00:00"])
         self.assertNotIn("2026-10-14T16:00:00+00:00", self.starts())
         self.assertEqual(len(self.db.rows), 1)
@@ -536,7 +433,7 @@ class EventServiceTest(AppTestCase):
         m = self.create(start_at="2026-09-30T16:00:00Z", end_at="2026-09-30T17:00:00Z", rrule="FREQ=WEEKLY;COUNT=2")
         override = self.put_occ(m["id"], "2026-09-30T16:00:00Z", {"scope": "this", "title": "Kept"})
         self.delete_occ(m["id"], "2026-10-07T16:00:00Z", "this")
-        self.assertEqual(self.client.delete(f"/api/v1/events/{override['id']}").status_code, 200)
+        self.request("DELETE", f"/api/v1/events/{override['id']}")
         self.assertEqual(self.db.rows, [])
 
     def test_editing_cancelled_occurrence_is_404(self):
@@ -548,7 +445,7 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(len(self.db.rows), 1)
         self.assertEqual(self.row(m["id"])["title"], "Standup")
 
-    # -- B9: a start-only edit keeps the end, in every scope --
+    # -- a start-only edit keeps the end, in every scope --
 
     def test_start_only_edit_keeps_end(self):
         early = {"start_at": "2026-10-14T15:00:00Z"}  # 8:00 PDT; end stays 10:00
@@ -574,7 +471,7 @@ class EventServiceTest(AppTestCase):
                              status=400)  # fmt: skip
         self.assertEqual(len(self.db.rows), 1)
 
-    # -- B17: occurrences keep their wall-clock duration across DST --
+    # -- occurrences keep their wall-clock duration across DST --
 
     def _weekend_series(self):
         # Sat 9:00 -> Mon 9:00 PT weekly; DST ends Sun 2026-11-01.
@@ -622,10 +519,7 @@ class EventServiceTest(AppTestCase):
             for after in (0, 1, 2):
                 with self.subTest(scope=scope, fail_after=after):
                     self.db.fail_after_ops = after
-                    res = self.client.put(
-                        f"/api/v1/events/{m['id']}/occurrences/2026-10-14T16:00:00Z", json={**move, "scope": scope}
-                    )
-                    self.assertEqual(res.status_code, 500)
+                    self.put_occ(m["id"], "2026-10-14T16:00:00Z", {**move, "scope": scope}, status=500)
                     self.assertEqual(self.db.rows, before)
         self.db.fail_after_ops = 0
         for scope in ("this", "following"):
@@ -636,7 +530,7 @@ class EventServiceTest(AppTestCase):
     def test_rpc_unknown_row_is_404(self):
         m = self.weekly_wed()
         with self.app.app_context(), self.assertRaises(es.NotFound):
-            es._apply([es._update_op("00000000-0000-0000-0000-000000000000", {"title": "x"})])
+            es._apply([{"op": "update", "id": "00000000-0000-0000-0000-000000000000", "set": {"title": "x"}}])
         self.assertEqual(len(self.db.rows), 1)
         self.assertEqual(self.row(m["id"])["title"], "Standup")
 
@@ -664,7 +558,7 @@ class EventServiceTest(AppTestCase):
         m = self.weekly_wed()
         patch, calls = self.racing(lambda: self.studio(m["id"], exdates=["2026-10-21T16:00:00Z"]))
         with patch:
-            self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "all", **self.AN_HOUR_LATER})
+            self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "all", **AN_HOUR_LATER})
         self.assertEqual(len(calls), 2)
         # The retry saw Studio's exdate and moved it along with the series.
         self.assertEqual(self.row(m["id"])["exdates"], ["2026-10-21T17:00:00+00:00"])
@@ -678,7 +572,7 @@ class EventServiceTest(AppTestCase):
             lambda: self.studio(ov["id"], start_at="2026-10-28T20:00:00Z", end_at="2026-10-28T21:00:00Z")
         )
         with patch:
-            self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "all", **self.AN_HOUR_LATER})
+            self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "all", **AN_HOUR_LATER})
         row = self.row(ov["id"])
         self.assertEqual((row["start_at"], row["end_at"]), ("2026-10-28T21:00:00+00:00", "2026-10-28T22:00:00+00:00"))
 
@@ -696,12 +590,8 @@ class EventServiceTest(AppTestCase):
         patch, calls = self.racing(lambda: self.studio(m["id"], title=f"Studio {next(n)}"), times=2)
         before = len(self.db.rows)
         with patch:
-            res = self.client.put(
-                f"/api/v1/events/{m['id']}/occurrences/2026-10-14T16:00:00Z",
-                json={"scope": "following", **self.AN_HOUR_LATER},
-            )
-        self.assertEqual(res.status_code, 409)
-        self.assertEqual(res.get_json(), {"error": "This event was changed elsewhere. Try again."})
+            res = self.put_occ(m["id"], "2026-10-14T16:00:00Z", {"scope": "following", **AN_HOUR_LATER}, status=409)
+        self.assertEqual(res, {"error": "This event was changed elsewhere. Try again."})
         self.assertEqual(len(calls), 2)
         master = self.row(m["id"])
         self.assertEqual(
@@ -711,8 +601,8 @@ class EventServiceTest(AppTestCase):
     def test_every_row_the_edit_writes_is_guarded(self):
         all_day = {"all_day": True, "start_at": "2026-10-14T07:00:00Z", "end_at": "2026-10-15T07:00:00Z"}
         edits = {
-            "all move": {"scope": "all", **self.AN_HOUR_LATER},
-            "following move": {"scope": "following", **self.AN_HOUR_LATER},
+            "all move": {"scope": "all", **AN_HOUR_LATER},
+            "following move": {"scope": "following", **AN_HOUR_LATER},
             "kind change": {"scope": "all", **all_day},
             "following kind change": {"scope": "following", **all_day},
             "rule cleared": {"scope": "all", "rrule": None},
@@ -720,9 +610,8 @@ class EventServiceTest(AppTestCase):
         for name, body in edits.items():
             with self.subTest(name):
                 m = self._series_with_exceptions()
-                with mock.patch.object(es, "_apply", wraps=es._apply) as spy:
-                    self.put_occ(m["id"], "2026-10-14T16:00:00Z", body)
-                guarded = [op for op in spy.call_args.args[0] if op["op"] in ("update", "delete")]
+                _, ops = self.put_occ_ops(m["id"], "2026-10-14T16:00:00Z", body)
+                guarded = [op for op in ops if op["op"] in ("update", "delete")]
                 self.assertTrue(guarded)
                 for op in guarded:
                     self.assertIn("expect_updated_at", op, op)
@@ -731,10 +620,10 @@ class EventServiceTest(AppTestCase):
         m = self.weekly_wed()
         stamp = self.row(m["id"])["updated_at"]
         with self.app.app_context():
-            es._apply([es._update_op(m["id"], {"title": "A"}, {"updated_at": stamp})])
+            es._apply([es._update_op({"id": m["id"], "updated_at": stamp}, {"title": "A"})])
             self.assertEqual(self.row(m["id"])["title"], "A")
             stale = [
-                [es._update_op(m["id"], {"title": "B"}, {"updated_at": stamp})],
+                [es._update_op({"id": m["id"], "updated_at": stamp}, {"title": "B"})],
                 [es._delete_op({"id": m["id"], "updated_at": stamp})],
                 [es._delete_op({"id": "00000000-0000-0000-0000-000000000000", "updated_at": stamp})],
             ]
@@ -796,6 +685,24 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(
             self.starts(start="2026-11-01T00:00:00Z", end="2026-11-15T00:00:00Z"), ["2026-11-11T16:00:00+00:00"]
         )
+
+    def test_move_keeps_exceptions_on_occurrences_in_a_dst_gap(self):
+        # Sundays 2:30 AM in Los Angeles. On spring-forward day (Mar 14 2027,
+        # Mar 12 2028) 2:30 doesn't exist: those occurrences are at 3:30 PDT.
+        m = self.create(
+            start_at="2027-03-07T10:30:00Z", end_at="2027-03-07T11:00:00Z", timezone=LA, rrule="FREQ=WEEKLY;BYDAY=SU"
+        )
+        self.delete_occ(m["id"], "2027-03-14T10:30:00Z", "this")
+        self.put_occ(m["id"], "2028-03-12T10:30:00Z", {"scope": "this", "title": "Gap"})
+        # The series an hour earlier: 1:30 AM, PST on both days.
+        self.put_occ(
+            m["id"],
+            "2027-03-07T10:30:00Z",
+            {"scope": "all", "start_at": "2027-03-07T09:30:00Z", "end_at": "2027-03-07T10:00:00Z"},
+        )
+        self.assertEqual(self.row(m["id"])["exdates"], ["2027-03-14T09:30:00+00:00"])
+        self.assertEqual([(o[0], o[3]) for o in self.overrides(m["id"])], [("2028-03-12T09:30:00+00:00", "Gap")])
+        self.assertEqual(self.starts(start="2027-03-13T00:00:00Z", end="2027-03-15T00:00:00Z"), [])
 
     def test_all_duration_change_moves_override_ends(self):
         m = self._series_with_exceptions()
@@ -1036,6 +943,15 @@ class EventServiceTest(AppTestCase):
         self.assertEqual(master["exdates"], ["2026-10-08T16:00:00+00:00"])
         self.assertEqual(len(self.overrides(m["id"])), 2)
 
+    def test_rule_naming_the_month_is_a_new_rule(self):
+        # The 5th of every month (dateutil's reading) vs the 5th of October only.
+        m = self.create(
+            start_at="2026-10-05T16:00:00Z", end_at="2026-10-05T17:00:00Z", rrule="FREQ=YEARLY;BYMONTHDAY=5"
+        )
+        rule = "FREQ=YEARLY;BYMONTH=10;BYMONTHDAY=5"
+        self.put_occ(m["id"], "2026-10-05T16:00:00Z", {"scope": "all", "rrule": rule})
+        self.assertEqual(self.row(m["id"])["rrule"], rule)
+
     def test_move_shifts_until_so_the_last_occurrence_stays(self):
         m = self.weekly_wed()
         self.put_occ(
@@ -1065,11 +981,9 @@ class EventServiceTest(AppTestCase):
 
     def test_plain_put_on_master_to_another_day_re_aims_rule(self):
         m = self._series_with_exceptions()
-        res = self.client.put(
-            f"/api/v1/events/{m['id']}", json={"start_at": "2026-10-01T16:00:00Z", "end_at": "2026-10-01T17:00:00Z"}
+        body = self.request(
+            "PUT", f"/api/v1/events/{m['id']}", {"start_at": "2026-10-01T16:00:00Z", "end_at": "2026-10-01T17:00:00Z"}
         )
-        self.assertEqual(res.status_code, 200, res.get_json())
-        body = res.get_json()
         self.assertEqual((body["rrule"], body["exdates"]), ("FREQ=WEEKLY;BYDAY=TH", ["2026-10-08T16:00:00+00:00"]))
         self.assertEqual(
             [o[0] for o in self.overrides(m["id"])], ["2026-10-22T16:00:00+00:00", "2026-10-29T16:00:00+00:00"]

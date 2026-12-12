@@ -1,10 +1,12 @@
 import { useRef } from "react";
-import { Task } from "@renderer/types";
+import { DueTask } from "@renderer/types";
 import useTaskItem from "@renderer/features/calendar/useTaskItem";
 import { formatTime } from "@renderer/lib/time";
+import { pressableProps } from "@renderer/lib/pressable";
+import "@renderer/components/taskCheck.css";
 
 type MonthTaskItemProps = {
-    task: Task & { due_at: Date };
+    task: DueTask;
     // Placement in the week row, set by MonthView.
     style: React.CSSProperties;
 };
@@ -13,7 +15,7 @@ type MonthTaskItemProps = {
 // open the task popover; the check toggles completion.
 function MonthTaskItem({ task, style }: MonthTaskItemProps): React.JSX.Element {
     const itemRef = useRef<HTMLDivElement>(null);
-    const { done, toggleComplete, popoverOpen, togglePopover, popover } = useTaskItem(task, itemRef);
+    const { done, toggleComplete, popoverOpen, togglePopover, overlays } = useTaskItem(task, itemRef);
     const time = formatTime(task.due_at);
 
     return (
@@ -21,21 +23,14 @@ function MonthTaskItem({ task, style }: MonthTaskItemProps): React.JSX.Element {
             <div
                 ref={itemRef}
                 className={`month-item month-task month-task-${task.status}`}
-                role="button"
-                tabIndex={0}
+                {...pressableProps(togglePopover)}
                 aria-expanded={popoverOpen}
                 title={`${task.title} · ${time}`}
                 style={style}
-                onClick={togglePopover}
-                onKeyDown={(e) => {
-                    if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
-                    e.preventDefault();
-                    togglePopover();
-                }}
             >
                 <button
                     type="button"
-                    className="month-task-check"
+                    className={`task-check-btn tint-hover${done ? " is-done" : ""}${task.status === "blocked" ? " is-blocked" : ""}${task.status === "cancelled" ? " is-cancelled" : ""}`}
                     aria-label={done ? "Mark incomplete" : "Mark complete"}
                     aria-pressed={done}
                     onClick={(e) => {
@@ -46,7 +41,7 @@ function MonthTaskItem({ task, style }: MonthTaskItemProps): React.JSX.Element {
                 <span className="month-item-time">{time}</span>
                 <span className="month-item-title">{task.title}</span>
             </div>
-            {popover}
+            {overlays}
         </>
     );
 }

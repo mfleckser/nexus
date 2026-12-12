@@ -1,0 +1,15 @@
+/* Shared shell for event and task popovers. Width and top border stay local. */
+
+.popover {
+    position: fixed;
+    z-index: 100;
+    pointer-events: auto;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    padding: 14px;
+    color: var(--text-primary);
+    max-height: calc(100vh - 16px);
+    overflow-y: auto;
+}

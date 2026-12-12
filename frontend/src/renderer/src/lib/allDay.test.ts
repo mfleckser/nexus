@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
-import {
-    allDayTimes,
-    dayColumnAt,
-    zonedMidnight,
-    daySpan,
-    DayItem,
-    layoutDayBars,
-    localDaySpan,
-    wallDate,
-} from "./allDay";
+import { allDayTimes, dayColumnAt, zonedMidnight, daySpan, DayItem, layoutDayBars, wallDate } from "./allDay";
+import { local } from "./testDates";
 
 // Tests run in America/Los_Angeles (vitest.config.ts); DST ends 2026-11-01.
-const local = (y: number, mo: number, d: number, h = 0, mi = 0): Date => new Date(y, mo - 1, d, h, mi);
 const LA = "America/Los_Angeles";
 
 type Item = DayItem & { id: string };
@@ -125,15 +116,6 @@ describe("layoutDayBars", () => {
     });
 });
 
-describe("localDaySpan", () => {
-    it("leaves out a day reached only by a midnight end", () => {
-        expect(localDaySpan(local(2026, 11, 1, 9), local(2026, 11, 3))).toEqual({
-            first: local(2026, 11, 1),
-            last: local(2026, 11, 2),
-        });
-    });
-});
-
 describe("dayColumnAt", () => {
     const rect = { left: 100, width: 700 };
     it("maps x to columns, unclamped outside the row", () => {
@@ -154,6 +136,14 @@ describe("zonedMidnight", () => {
         expect(zonedMidnight(local(2026, 3, 8), LA).toISOString()).toBe("2026-03-08T08:00:00.000Z");
         expect(zonedMidnight(local(2026, 11, 5), "Asia/Tokyo").toISOString()).toBe("2026-11-04T15:00:00.000Z");
         expect(zonedMidnight(local(2026, 11, 5), "UTC").toISOString()).toBe("2026-11-05T00:00:00.000Z");
+    });
+
+    it("starts a day whose midnight a DST jump skips at the end of the jump", () => {
+        // Santiago and Havana spring forward at 00:00, so the day begins at 01:00.
+        expect(zonedMidnight(local(2026, 9, 6), "America/Santiago").toISOString()).toBe("2026-09-06T04:00:00.000Z");
+        expect(zonedMidnight(local(2026, 3, 8), "America/Havana").toISOString()).toBe("2026-03-08T05:00:00.000Z");
+        // Beirut jumps from +2 to +3 at 00:00.
+        expect(zonedMidnight(local(2026, 3, 29), "Asia/Beirut").toISOString()).toBe("2026-03-28T22:00:00.000Z");
     });
 
     it("round-trips with wallDate and matches local midnights in the local zone", () => {

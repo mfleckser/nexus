@@ -1,0 +1,66 @@
+/* Shared text field, uppercase label, and pill chip. Padding stays local. */
+
+.field-input {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 13px;
+    transition: border-color 0.1s;
+}
+
+.field-input::placeholder {
+    color: var(--text-muted);
+}
+
+.field-input:hover {
+    border-color: var(--border-strong);
+}
+
+.field-input:focus {
+    border-color: var(--border-focus);
+}
+
+.field-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+}
+
+.pill {
+    cursor: pointer;
+    color: var(--text-secondary);
+    background: var(--bg-surface);
+    border: 1px solid var(--border-default);
+    border-radius: var(--radius-pill);
+    font-weight: 500;
+    transition:
+        background-color 0.1s,
+        border-color 0.1s,
+        color 0.1s;
+}
+
+.pill:hover {
+    background: var(--bg-hover);
+    border-color: var(--border-strong);
+    color: var(--text-primary);
+}
+
+.pill-selected,
+.pill-selected:hover {
+    background: var(--accent-muted);
+    border-color: var(--accent-border);
+    color: var(--accent);
+}
+
+.field-row {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.field-label-sm {
+    font-size: 10px;
+}

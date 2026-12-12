@@ -28,6 +28,8 @@ export default defineConfig(
             ...eslintPluginReactRefresh.configs.vite.rules,
             // Return types on every component/handler add noise without catching bugs.
             "@typescript-eslint/explicit-function-return-type": "off",
+            // `const { dropped, ...rest } = row` omits a field.
+            "@typescript-eslint/no-unused-vars": ["error", { ignoreRestSiblings: true }],
         },
     },
     eslintConfigPrettier,

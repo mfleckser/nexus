@@ -2,7 +2,7 @@
 of the form {"error": "<message>"} (never an HTML error page)."""
 
 from flask import Flask, jsonify
-from supabase import PostgrestAPIError as APIError
+from supabase import PostgrestAPIError
 from werkzeug.exceptions import HTTPException
 
 
@@ -15,8 +15,8 @@ class AppError(Exception):
 
 
 class ValidationError(AppError, ValueError):
-    """Bad client input -> 400. Subclasses ValueError so pure helpers (e.g.
-    recurrence) can raise it without depending on Flask."""
+    """Bad client input -> 400. Also a ValueError: bad input to the pure
+    helpers (e.g. recurrence) is one, as their tests expect."""
 
     status = 400
 
@@ -25,7 +25,7 @@ class Unauthorized(AppError):
     status = 401
 
 
-class NotFound(AppError, LookupError):
+class NotFound(AppError):
     status = 404
 
 
@@ -60,8 +60,8 @@ def register_error_handlers(app: Flask):
     def app_error(e: AppError):
         return _error(e.message, e.status)
 
-    @app.errorhandler(APIError)
-    def postgrest_error(e: APIError):
+    @app.errorhandler(PostgrestAPIError)
+    def postgrest_error(e: PostgrestAPIError):
         if _is_client_error(e.code):
             return _error(e.message or "invalid request", 400)
         app.logger.exception("PostgREST error")

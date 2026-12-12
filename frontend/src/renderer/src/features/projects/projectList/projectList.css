@@ -5,7 +5,6 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    font-family: var(--font-sans);
     color: var(--text-primary);
 }
 
@@ -30,28 +29,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    background: var(--accent);
-    color: var(--text-on-accent);
-    border: 1px solid var(--accent);
-    border-radius: var(--radius-md);
     padding: 8px 14px;
-    font-family: var(--font-sans);
-    font-size: 13px;
-    font-weight: 500;
-    cursor: pointer;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.projects-new-btn:hover {
-    background: var(--accent-hover);
-    border-color: var(--accent-hover);
-}
-
-.projects-new-btn:active {
-    background: var(--accent-active);
-    border-color: var(--accent-active);
 }
 
 .projects-grid {
@@ -123,64 +101,13 @@
     min-width: 0;
     background: transparent;
     border: none;
-    outline: none;
     color: var(--text-primary);
-    font-family: inherit;
     font-size: 13px;
     padding: 7px 0;
 }
 
 .projects-search input::placeholder {
     color: var(--text-muted);
-}
-
-/* Themed select: native arrow replaced by a chevron on the wrapper. */
-.projects-select-wrap {
-    position: relative;
-    display: inline-flex;
-}
-
-.projects-select-wrap::after {
-    content: "";
-    position: absolute;
-    right: 11px;
-    top: 50%;
-    width: 5px;
-    height: 5px;
-    border-right: 1.5px solid var(--text-secondary);
-    border-bottom: 1.5px solid var(--text-secondary);
-    transform: translateY(-70%) rotate(45deg);
-    pointer-events: none;
-}
-
-.projects-select {
-    background: var(--bg-surface);
-    border: 1px solid var(--border-default);
-    border-radius: var(--radius-md);
-    color: var(--text-secondary);
-    font-family: inherit;
-    font-size: 13px;
-    padding: 6px 28px 6px 10px;
-    cursor: pointer;
-    appearance: none;
-    -webkit-appearance: none;
-    transition:
-        background-color 0.1s,
-        border-color 0.1s;
-}
-
-.projects-select:hover {
-    background: var(--bg-hover);
-    border-color: var(--border-strong);
-}
-
-.projects-select:focus {
-    outline: none;
-    border-color: var(--border-focus);
-}
-
-.projects-sort {
-    margin-left: auto;
 }
 
 .projects-no-match {
@@ -197,7 +124,6 @@
     border: 1px solid var(--border-default);
     border-radius: var(--radius-md);
     color: var(--text-secondary);
-    font-family: inherit;
     font-size: 12px;
     padding: 4px 10px;
     cursor: pointer;
@@ -210,4 +136,19 @@
     background: var(--bg-hover);
     border-color: var(--border-strong);
     color: var(--text-primary);
+}
+
+.projects-select {
+    color: var(--text-secondary);
+    padding: 6px 28px 6px 10px;
+}
+
+.projects-toolbar .select-wrap::after {
+    right: 11px;
+    width: 5px;
+    height: 5px;
+}
+
+.select-wrap.projects-sort {
+    margin-left: auto;
 }

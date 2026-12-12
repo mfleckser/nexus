@@ -10,7 +10,6 @@
     box-shadow: var(--shadow-sm);
     padding: 16px;
     cursor: pointer;
-    font-family: var(--font-sans);
     text-decoration: none;
     color: inherit;
     transition:
