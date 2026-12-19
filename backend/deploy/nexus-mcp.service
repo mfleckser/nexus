@@ -1,12 +1,14 @@
 # systemd user unit for the Nexus MCP server over HTTP (Claude connector).
 # Assumes the repo is cloned at ~/nexus and nexus-backend is set up.
-#   cp ~/nexus/tools/nexus-mcp/.env.example ~/nexus/tools/nexus-mcp/.env   # then fill in
+#   cd ~/nexus/tools/nexus-mcp && venv/bin/pip install -r requirements.txt   # argon2-cffi
+#   cp .env.example .env   # then fill in; get the hash from `venv/bin/python server.py hash-passphrase`
 #   cp ~/nexus/backend/deploy/nexus-mcp.service ~/.config/systemd/user/
 #   systemctl --user daemon-reload
 #   systemctl --user enable --now nexus-mcp
 # Logs: journalctl --user -u nexus-mcp -f
-# serve always runs with auth (it clears NEXUS_MCP_ALLOW_UNAUTHENTICATED), so this
-# unit only starts once the server's OAuth support is in.
+# serve always runs with OAuth (it clears NEXUS_MCP_ALLOW_UNAUTHENTICATED), so the
+# server exits at start unless .env sets NEXUS_MCP_OWNER_PASSPHRASE_HASH and
+# NEXUS_MCP_PUBLIC_HOST.
 #
 # Public HTTPS via Tailscale Funnel on the Pi's existing .ts.net name, port 8443:
 #   sudo tailscale funnel --bg --https=8443 5002
