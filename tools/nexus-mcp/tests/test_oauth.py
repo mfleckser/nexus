@@ -68,16 +68,13 @@ class OAuthCase(QuietTestCase):
         self.store = Store(self.config.db_path)
         self.addCleanup(self.store.close)
         self.provider = OAuthProvider(self.config, self.store)
-        self.app = app = self.build_app()
+        self.api = FakeApi()
+        app = build_http_app(self.api, self.settings, self.provider)
         self.http = TestClient(app, base_url=LOCAL, follow_redirects=False)
         self.http.__enter__()
         self.addCleanup(self.http.__exit__, None, None, None)
         # Same app, connecting from loopback like Funnel (no lifespan: /consent doesn't need it).
         self.funnel = TestClient(app, base_url=LOCAL, follow_redirects=False, client=("127.0.0.1", 40000))
-
-    def build_app(self):
-        self.api = FakeApi()
-        return build_http_app(self.api, self.settings, self.provider)
 
     # steps of the flow
 
