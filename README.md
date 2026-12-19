@@ -46,8 +46,9 @@ is generated from it with openapi-typescript: after changing the spec, run
 ## Deploy (Raspberry Pi + Tailscale)
 
 The always-on backend runs under gunicorn (`backend/serve`: one worker, eight threads,
-bound to `127.0.0.1`), and `tailscale serve` puts HTTPS in front of it on the tailnet
-only. Needs Python 3.11+ and Tailscale on the Pi, with MagicDNS and HTTPS certificates
+bound to `127.0.0.1`), and `tailscale serve` puts HTTPS in front of it on port 8443,
+tailnet only. (Port 443 of the same name belongs to the public Claude connector, below.)
+Needs Python 3.11+ and Tailscale on the Pi, with MagicDNS and HTTPS certificates
 enabled in the Tailscale admin console (DNS page).
 
 ```sh
@@ -65,18 +66,63 @@ systemctl --user daemon-reload
 systemctl --user enable --now nexus-backend
 sudo loginctl enable-linger "$USER"
 
-# HTTPS on the tailnet -> 127.0.0.1:5001 (persists across reboots)
-sudo tailscale serve --bg 5001
-curl https://<pi-name>.<tailnet>.ts.net/api/v1/health
+# HTTPS on the tailnet, port 8443 -> 127.0.0.1:5001 (persists across reboots)
+sudo tailscale serve --bg --https=8443 5001
+curl https://<pi-name>.<tailnet>.ts.net:8443/api/v1/health
 ```
 
-Then set `MAIN_VITE_NEXUS_API_URL=https://<pi-name>.<tailnet>.ts.net` in
-`frontend/.env` and rebuild. Logs: `journalctl --user -u nexus-backend -f`. Update:
-`git pull && venv/bin/pip install -r requirements.txt && systemctl --user restart
-nexus-backend`.
+Then point the clients at `https://<pi-name>.<tailnet>.ts.net:8443` (every place is
+listed under [update these](#moving-the-api-to-8443--update-these)). Logs: `journalctl
+--user -u nexus-backend -f`. Update: `git pull && venv/bin/pip install -r
+requirements.txt && systemctl --user restart nexus-backend`.
 
-The Claude connector (the MCP server over HTTP, behind Tailscale Funnel on port 8443)
+The Claude connector (the MCP server over HTTP, behind Tailscale Funnel on port 443)
 runs on the same Pi: see [Deploy on the Pi](#deploy-on-the-pi) under Agent tools.
+
+### Moving the API to :8443
+
+A Pi set up before the connector serves the API on port 443. Claude only connects to
+connectors on 443, so the API moves to 8443 and Funnel takes 443. On the Pi, with
+`nexus-mcp` already running ([Deploy on the Pi](#deploy-on-the-pi)):
+
+```sh
+sudo tailscale serve --https=443 off            # drop the old API serve
+sudo tailscale serve --bg --https=8443 5001     # API, tailnet only
+sudo tailscale funnel --bg --https=443 5002     # connector, public
+tailscale serve status    # 8443 -> 127.0.0.1:5001, tailnet only
+tailscale funnel status   # 443 (Funnel on) -> 127.0.0.1:5002; 8443 not on Funnel
+curl https://<pi-name>.<tailnet>.ts.net:8443/api/v1/health
+curl https://<pi-name>.<tailnet>.ts.net/healthz   # the connector
+```
+
+From then on a client still on the old URL reaches the connector instead of the API and
+gets errors (the API's paths 404 there). Update every client in the same sitting.
+
+#### Moving the API to :8443 — update these
+
+Every place a client's API URL lives. New value:
+`https://<pi-name>.<tailnet>.ts.net:8443` (origin only, no `/api`).
+
+- [ ] **Desktop app**: `MAIN_VITE_NEXUS_API_URL` in `frontend/.env`, then rebuild
+  (`cd frontend && npm run build`, or `build:mac` to repackage). electron-vite inlines
+  `MAIN_VITE_*` into the main process at build time, so an app built earlier keeps the
+  old URL until it's rebuilt and reinstalled; `npm run dev` picks it up on restart.
+- [ ] **Mobile app**: `EXPO_PUBLIC_NEXUS_API_URL` in `mobile/.env`, then restart
+  `npx expo start` (Metro inlines `EXPO_PUBLIC_*` into the bundle), or rebuild a
+  standalone build.
+- [ ] **Claude Code's MCP server** (stdio, on the Mac): `NEXUS_API_URL` if you set it,
+  else it reads `MAIN_VITE_NEXUS_API_URL` from `frontend/.env`, so the desktop change
+  covers it (the main checkout's `frontend/.env`: `.mcp.json` launches from there, and
+  worktrees share it). Restart Claude Code or reconnect `nexus` in `/mcp`. The Pi's
+  connector is unaffected: its `tools/nexus-mcp/.env` keeps
+  `NEXUS_API_URL=http://127.0.0.1:5001`.
+- [ ] **`smoke.py` / scripts** run from the Mac: same `NEXUS_API_URL` /
+  `frontend/.env` lookup as above.
+- [ ] **Anything else** that calls the API (bookmarks, `curl` aliases, other
+  integrations): add `:8443`.
+- No change: `NEXUS_TRUSTED_HOSTS` in `backend/.env` stays the bare
+  `<pi-name>.<tailnet>.ts.net` (Flask's trusted-host check ignores the port);
+  Supabase isn't involved (only the backend talks to it).
 
 ## Build
 
@@ -129,10 +175,11 @@ git worktrees.
 ### Claude connector (http)
 
 In http mode the server listens on `127.0.0.1:5002` only: stateless streamable HTTP at
-`/mcp` and an unauthenticated `GET /healthz`. Tailscale Funnel publishes it at
-`https://<pi-name>.<tailnet>.ts.net:8443/mcp`, which is the URL you give Claude. The
-Flask API isn't touched: it stays on `tailscale serve` port 443, tailnet-only, with the
-same token gate. The MCP server reaches it on localhost with `NEXUS_API_TOKEN`.
+`/mcp` and an unauthenticated `GET /healthz`. Tailscale Funnel publishes it on port 443
+of the Pi's name, `https://<pi-name>.<tailnet>.ts.net/mcp`, which is the URL you give
+Claude (Claude only connects to connectors on 443). The Flask API stays tailnet-only on
+`tailscale serve` port 8443, with the same token gate; the MCP server reaches it on
+localhost (`http://127.0.0.1:5001`) with `NEXUS_API_TOKEN`.
 
 Security model:
 
@@ -167,7 +214,8 @@ environment.
 |---|---|---|
 | `NEXUS_MCP_TRANSPORT` | `stdio` | `stdio` or `http`. `./serve` forces `http`. |
 | `NEXUS_MCP_PORT` | `5002` | http port, bound to `127.0.0.1`. Funnel forwards to it, so change both together. |
-| `NEXUS_MCP_PUBLIC_HOST` | none | The Funnel name, bare: `<pi-name>.<tailnet>.ts.net` (no scheme, port or path). Sets the OAuth issuer `https://<host>:8443` and the token audience `https://<host>:8443/mcp`, and is the only non-local Host/Origin accepted. Required in http mode unless `NEXUS_MCP_LOCAL_AUTH=1`. |
+| `NEXUS_MCP_PUBLIC_HOST` | none | The Funnel name, bare: `<pi-name>.<tailnet>.ts.net` (no scheme, port or path). Sets the OAuth issuer `https://<host>` and the token audience `https://<host>/mcp`, and is the only non-local Host/Origin accepted. Required in http mode unless `NEXUS_MCP_LOCAL_AUTH=1`. |
+| `NEXUS_MCP_PUBLIC_PORT` | `443` | The port Funnel serves the connector on. Any other port goes into the issuer, audience and accepted Host/Origin (`https://<host>:<port>`). Leave it: Claude only connects to connectors on 443. |
 | `NEXUS_MCP_OWNER_PASSPHRASE_HASH` | none | argon2id hash of the consent-page passphrase, from `server.py hash-passphrase`. Required in http mode. |
 | `NEXUS_MCP_DB` | `~/.local/share/nexus-mcp/auth.db` | SQLite file for clients and hashed tokens. Must be outside the repo. `register-client` and `revoke-all` also read it from `.env`. |
 | `NEXUS_MCP_LOCAL_AUTH` | off | `1`: OAuth for `http://localhost:<port>` with no public host, for testing with MCP Inspector. Can't be combined with `NEXUS_MCP_PUBLIC_HOST`. |
@@ -201,16 +249,19 @@ systemctl --user daemon-reload
 systemctl --user enable --now nexus-mcp
 curl http://127.0.0.1:5002/healthz          # {"ok":true}
 
-# Public HTTPS on the Pi's .ts.net name, port 8443 -> 127.0.0.1:5002
-sudo tailscale funnel --bg --https=8443 5002
-tailscale funnel status                     # 8443 on Funnel; 443 (the API) tailnet only
-curl https://<pi-name>.<tailnet>.ts.net:8443/healthz
+# Public HTTPS on the Pi's .ts.net name, port 443 -> 127.0.0.1:5002.
+# The API must be on 8443 first: on a Pi still serving it on 443, follow
+# "Moving the API to :8443" under Deploy instead (it includes this step).
+sudo tailscale funnel --bg --https=443 5002
+tailscale funnel status   # 443 (Funnel on) -> 127.0.0.1:5002; 8443 (the API) not on Funnel
+curl https://<pi-name>.<tailnet>.ts.net/healthz
 ```
 
 If Funnel isn't allowed for the Pi yet, the `tailscale funnel` command prints a link to
-turn it on in the admin console. Never put Funnel on 443: that would make the Flask API
-public. `./serve` always clears `NEXUS_MCP_ALLOW_UNAUTHENTICATED`, and the server won't
-start in http mode without the passphrase hash, so the public server always runs OAuth.
+turn it on in the admin console. Never turn Funnel on for 8443: that would make the
+Flask API public. `./serve` always clears `NEXUS_MCP_ALLOW_UNAUTHENTICATED`, and the
+server won't start in http mode without the passphrase hash, so the public server always
+runs OAuth.
 
 Logs: `journalctl --user -u nexus-mcp -f`. Update: `git pull &&
 tools/nexus-mcp/venv/bin/pip install -r tools/nexus-mcp/requirements.txt && systemctl
@@ -223,7 +274,7 @@ using remote MCP"):
 
 1. Open Settings → Connectors (claude.ai/customize/connectors), click "+ Add", then
    "Add custom connector".
-2. URL: `https://<pi-name>.<tailnet>.ts.net:8443/mcp`, exactly. Click "Continue".
+2. URL: `https://<pi-name>.<tailnet>.ts.net/mcp`, exactly (no port). Click "Continue".
 3. Name it (e.g. Nexus). Under "Sign-in method" pick "OAuth", then "Automatic
    registration (DCR)". Click "Add".
 4. Connect it. Claude opens the Nexus consent page: type the owner passphrase and click
@@ -285,7 +336,7 @@ test clients and tokens apart from other runs. For a quick check with no OAuth a
 venv/bin/python smoke.py                                          # stdio
 NEXUS_MCP_ACCESS_TOKEN=<token> venv/bin/python smoke.py --http http://localhost:5002/mcp
 venv/bin/python smoke.py --http http://localhost:5002/mcp --sign-in   # asks for the passphrase
-venv/bin/python smoke.py --http https://<pi-name>.<tailnet>.ts.net:8443/mcp --sign-in
+venv/bin/python smoke.py --http https://<pi-name>.<tailnet>.ts.net/mcp --sign-in
 ```
 
 In http mode it also checks `/healthz` and that `/mcp` refuses a missing or made-up token.
@@ -299,12 +350,7 @@ deletes "ZZ test" rows in that backend's database.
 
 These couldn't be tested before the Pi was live:
 
-- **Port 8443.** Anthropic's help center (as of December 2026) says Claude only connects
-  on port 443 and "can't connect to a URL that specifies another port (for example,
-  https://example.com:8443/mcp)". If adding the connector fails on the URL, the setup
-  needs to change: the OAuth issuer and audience assume `:8443`, and 443 must stay
-  tailnet-only for the API.
-- Funnel passes `Host: <pi-name>.<tailnet>.ts.net:8443` (or the bare name; both are
+- Funnel passes `Host: <pi-name>.<tailnet>.ts.net` (or `<host>:443`; both are
   accepted) and appends the caller to `X-Forwarded-For`. Without it every consent attempt
   looks like it comes from 127.0.0.1, and the per-IP lockout acts as the global one.
 - Claude's requests carry no `Origin` header, or one naming the public host. Rejected

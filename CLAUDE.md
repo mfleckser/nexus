@@ -122,11 +122,12 @@
     blueprint registered twice in `create_app`). Ordinary edits are last-write-wins by
     design (no `updated_at` preconditions); only recurring edits can 409.
   - Hosting: always-on backend on a Raspberry Pi — gunicorn (`backend/serve`, 1 worker
-    × 8 threads, binds 127.0.0.1) behind `tailscale serve` HTTPS; systemd user unit in
+    × 8 threads, binds 127.0.0.1) behind `tailscale serve` HTTPS on port 8443,
+    tailnet-only (clients use `https://<pi>.<tailnet>.ts.net:8443`); systemd user unit in
     `backend/deploy/`. Steps in `README.md`. `backend/start` stays the dev server.
-    The API stays tailnet-only (Funnel off on 443); only the MCP connector is public:
-    `tools/nexus-mcp/serve` (127.0.0.1:5002, unit `nexus-mcp.service`) behind Tailscale
-    Funnel on the same `.ts.net` name, port 8443.
+    Only the MCP connector is public: `tools/nexus-mcp/serve` (127.0.0.1:5002, unit
+    `nexus-mcp.service`) behind Tailscale Funnel on port 443 of the same `.ts.net` name
+    (Claude only connects to connectors on 443). README lists every client API URL.
   - Auth: static bearer token. Every route except `/api/v1/health` needs
     `Authorization: Bearer <NEXUS_API_TOKEN>` (`app/auth.py`); desktop sends
     `MAIN_VITE_NEXUS_API_TOKEN`. Supabase RLS is on with no policies; backend uses the
@@ -162,13 +163,15 @@
     optional `NEXUS_TRUSTED_HOSTS`, `NEXUS_PORT`; see `.env.example`). `NEXUS_DEBUG=1`
     enables debugger + reloader.
   - Agent tools: MCP server `tools/nexus-mcp/server.py` exposes projects / features /
-    tasks / events as a normal API client (`NEXUS_API_URL`/`_TOKEN`, else `frontend/.env`).
-    `NEXUS_MCP_TRANSPORT`: `stdio` (default; Claude Code via `.mcp.json`, no auth) or
-    `http` (Claude connector on claude.ai / mobile / Duet: stateless streamable HTTP at
-    `/mcp` + `/healthz`, Host/Origin checked against `NEXUS_MCP_PUBLIC_HOST`). http mode
-    always runs OAuth (`oauth.py`, on the SDK's auth routes): one owner, passphrase
-    consent page (argon2id hash, lockout), PKCE S256, hashed tokens in SQLite at
-    `NEXUS_MCP_DB` outside the repo, audience `https://<host>:8443/mcp`. Logs only tool
+    tasks / events as a normal API client (`NEXUS_API_URL`/`_TOKEN`, else
+    `frontend/.env`). `NEXUS_MCP_TRANSPORT`: `stdio` (default; Claude Code via
+    `.mcp.json`, no auth) or `http` (Claude connector on claude.ai / mobile / Duet:
+    stateless streamable HTTP at `/mcp` + `/healthz`, Host/Origin checked against
+    `NEXUS_MCP_PUBLIC_HOST`; on the Pi it calls the API at `http://127.0.0.1:5001`).
+    http mode always runs OAuth (`oauth.py`, on the SDK's auth routes): one owner,
+    passphrase consent page (argon2id hash, lockout), PKCE S256, hashed tokens in SQLite
+    at `NEXUS_MCP_DB` outside the repo, audience `https://<host>/mcp`
+    (`NEXUS_MCP_PUBLIC_PORT`, default 443, adds `:<port>` otherwise). Logs only tool
     name, client id and status; the API token and passphrase hash never leave the
     process. `NEXUS_MCP_ALLOW_UNAUTHENTICATED=1` is local dev only (`serve` clears it).
     Same tools in both modes, writes included. No delete tools; feature notes are the
