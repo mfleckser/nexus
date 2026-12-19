@@ -11,9 +11,10 @@ Transport (NEXUS_MCP_TRANSPORT):
 - stdio (default): what Claude Code runs, registered in the repo's .mcp.json. No auth.
 - http: stateless streamable HTTP at /mcp plus GET /healthz, bound to
   127.0.0.1:NEXUS_MCP_PORT (default 5002), for a custom connector in Claude reached
-  through Tailscale Funnel on https://NEXUS_MCP_PUBLIC_HOST:8443. Host/Origin headers
-  must name that host or localhost (the SDK's DNS-rebinding check). /mcp needs an OAuth
-  access token from the built-in single-owner authorization server (oauth.py): needs
+  through Tailscale Funnel on https://NEXUS_MCP_PUBLIC_HOST (port NEXUS_MCP_PUBLIC_PORT,
+  default 443: Claude only connects to connectors on 443). Host/Origin headers must name
+  that host or localhost (the SDK's DNS-rebinding check). /mcp needs an OAuth access token
+  from the built-in single-owner authorization server (oauth.py): needs
   NEXUS_MCP_OWNER_PASSPHRASE_HASH, and NEXUS_MCP_PUBLIC_HOST (or NEXUS_MCP_LOCAL_AUTH=1 to
   test against http://localhost:<port> with MCP Inspector). NEXUS_MCP_DB is its SQLite file.
 
@@ -53,7 +54,7 @@ TIMEOUT_SECONDS = 15
 
 BIND_HOST = "127.0.0.1"  # http mode is only ever reached through a local proxy (Tailscale Funnel)
 DEFAULT_MCP_PORT = 5002
-FUNNEL_PORT = 8443  # the public port Funnel serves NEXUS_MCP_PUBLIC_HOST on
+DEFAULT_PUBLIC_PORT = 443  # the port Funnel serves NEXUS_MCP_PUBLIC_HOST on
 LOCAL_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 TOOL_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
@@ -404,15 +405,22 @@ class HttpSettings:
 
     port: int = DEFAULT_MCP_PORT
     public_host: str | None = None  # the Funnel name, e.g. pi.tailnet.ts.net
+    public_port: int = DEFAULT_PUBLIC_PORT  # the port Funnel serves it on
     allow_unauthenticated: bool = False
     local_auth: bool = False  # OAuth for http://localhost:<port> only (Inspector), no public host
 
+    @property
+    def public_base_url(self) -> str | None:
+        """https://<public_host>, with :<public_port> unless it's 443; None without a public host."""
+        if not self.public_host:
+            return None
+        port = "" if self.public_port == 443 else f":{self.public_port}"
+        return f"https://{self.public_host}{port}"
+
     @classmethod
     def from_env(cls, env=os.environ) -> "HttpSettings":
-        raw_port = (env.get("NEXUS_MCP_PORT") or str(DEFAULT_MCP_PORT)).strip()
-        port = int(raw_port) if raw_port.isdigit() else 0
-        if not 0 < port < 65536:
-            raise SystemExit(f"NEXUS_MCP_PORT must be a port number, not {raw_port!r}")
+        port = _port_from_env(env, "NEXUS_MCP_PORT", DEFAULT_MCP_PORT)
+        public_port = _port_from_env(env, "NEXUS_MCP_PUBLIC_PORT", DEFAULT_PUBLIC_PORT)
         public_host = (env.get("NEXUS_MCP_PUBLIC_HOST") or "").strip().lower() or None
         if public_host and not re.fullmatch(r"[a-z0-9-]+(\.[a-z0-9-]+)*", public_host):
             raise SystemExit(
@@ -424,20 +432,33 @@ class HttpSettings:
         allow_unauthenticated = env.get("NEXUS_MCP_ALLOW_UNAUTHENTICATED") == "1"
         local_auth = env.get("NEXUS_MCP_LOCAL_AUTH") == "1"
         return cls(
-            port=port, public_host=public_host, allow_unauthenticated=allow_unauthenticated, local_auth=local_auth
+            port=port,
+            public_host=public_host,
+            public_port=public_port,
+            allow_unauthenticated=allow_unauthenticated,
+            local_auth=local_auth,
         )
+
+
+def _port_from_env(env, name: str, default: int) -> int:
+    raw = (env.get(name) or str(default)).strip()
+    port = int(raw) if raw.isascii() and raw.isdigit() else 0
+    if not 0 < port < 65536:
+        raise SystemExit(f"{name} must be a port number (1-65535), not {raw!r}")
+    return port
 
 
 def load_auth_config(env, settings: HttpSettings) -> "oauth.AuthConfig":
     """The OAuth server's settings. The issuer (and so the token audience, issuer + /mcp) is the
-    public Funnel URL, or http://localhost:<port> when testing locally with NEXUS_MCP_LOCAL_AUTH=1."""
+    public Funnel URL (settings.public_base_url), or http://localhost:<port> when testing
+    locally with NEXUS_MCP_LOCAL_AUTH=1."""
     import oauth
 
     passphrase_hash = oauth.load_passphrase_hash(env)
     if settings.public_host and settings.local_auth:
         raise SystemExit("NEXUS_MCP_LOCAL_AUTH=1 is for testing without a public host: unset NEXUS_MCP_PUBLIC_HOST")
-    if settings.public_host:
-        issuer = f"https://{settings.public_host}:{FUNNEL_PORT}"
+    if settings.public_base_url:
+        issuer = settings.public_base_url
     elif settings.local_auth:
         issuer = f"http://localhost:{settings.port}"
     else:
@@ -450,11 +471,11 @@ def load_auth_config(env, settings: HttpSettings) -> "oauth.AuthConfig":
 
 def transport_security(settings: HttpSettings) -> TransportSecuritySettings:
     """DNS-rebinding protection for /mcp: Host and Origin must be localhost or the public host
-    (bare, or with Funnel's :8443). Origin may be absent (server-to-server clients send none)."""
+    (bare, or with its public port, e.g. :443). Origin may be absent (server-to-server clients send none)."""
     hosts = [*LOCAL_HOSTS, *(f"{h}:*" for h in LOCAL_HOSTS)]
     origins = [*(f"http://{h}" for h in LOCAL_HOSTS), *(f"http://{h}:*" for h in LOCAL_HOSTS)]
     if settings.public_host:
-        public = [settings.public_host, f"{settings.public_host}:{FUNNEL_PORT}"]
+        public = [settings.public_host, f"{settings.public_host}:{settings.public_port}"]
         hosts += public
         origins += [f"https://{h}" for h in public]
     return TransportSecuritySettings(enable_dns_rebinding_protection=True, allowed_hosts=hosts, allowed_origins=origins)
