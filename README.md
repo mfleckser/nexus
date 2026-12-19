@@ -336,7 +336,7 @@ test clients and tokens apart from other runs. For a quick check with no OAuth a
 venv/bin/python smoke.py                                          # stdio
 NEXUS_MCP_ACCESS_TOKEN=<token> venv/bin/python smoke.py --http http://localhost:5002/mcp
 venv/bin/python smoke.py --http http://localhost:5002/mcp --sign-in   # asks for the passphrase
-venv/bin/python smoke.py --http https://<pi-name>.<tailnet>.ts.net/mcp --sign-in
+venv/bin/python smoke.py --http https://<pi-name>.<tailnet>.ts.net/mcp --sign-in  # via Funnel (443), as Claude
 ```
 
 In http mode it also checks `/healthz` and that `/mcp` refuses a missing or made-up token.
