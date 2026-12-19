@@ -10,11 +10,16 @@
 # server exits at start unless .env sets NEXUS_MCP_OWNER_PASSPHRASE_HASH and
 # NEXUS_MCP_PUBLIC_HOST.
 #
-# Public HTTPS via Tailscale Funnel on the Pi's existing .ts.net name, port 8443:
-#   sudo tailscale funnel --bg --https=8443 5002
-# The connector URL is then https://<pi-name>.<tailnet>.ts.net:8443/mcp.
-# Port 443 (`tailscale serve` of the Flask API) keeps Funnel off: the API stays
-# tailnet-only. Check with `tailscale funnel status`.
+# Public HTTPS via Tailscale Funnel on port 443 of the Pi's existing .ts.net name
+# (Claude only connects to custom connectors on 443). The Flask API's tailnet-only
+# `tailscale serve` moves to 8443 to make room. On a Pi already serving the API on 443:
+#   sudo tailscale serve --https=443 off           # drop the old API serve
+#   sudo tailscale serve --bg --https=8443 5001     # API, tailnet only
+#   sudo tailscale funnel --bg --https=443 5002     # connector, public
+# Verify with `tailscale serve status` / `tailscale funnel status`: 443 (Funnel on)
+# proxies to 127.0.0.1:5002, 8443 (tailnet only, no Funnel) to 127.0.0.1:5001.
+# Desktop/mobile clients then use https://<pi-name>.<tailnet>.ts.net:8443 for the API.
+# The connector URL is https://<pi-name>.<tailnet>.ts.net/mcp.
 
 [Unit]
 Description=Nexus MCP server (HTTP connector)
