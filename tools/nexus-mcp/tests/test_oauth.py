@@ -10,6 +10,7 @@ import io
 import json
 import logging
 import secrets
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,6 +27,7 @@ from test_http import API_ENV, LIST_TOOLS, LOCAL, MCP_HEADERS, PUBLIC, QuietTest
 from test_server import FakeApi  # noqa: E402
 
 import oauth  # noqa: E402
+import server as server_module  # noqa: E402
 from oauth import AuthConfig, OAuthProvider, Store  # noqa: E402
 from server import HttpSettings, build_http_app, load_auth_config, main  # noqa: E402
 
@@ -209,6 +211,17 @@ class RegistrationTest(OAuthCase):
         self.assertIsNotNone(self.store.client(manual_id))
         self.assertIsNotNone(self.store.client(used["client_id"]))
 
+    def test_a_flood_spares_clients_mid_sign_in(self):
+        consenting, exchanging = self.client(), self.client()
+        verifier, challenge = pkce()
+        self.start(consenting, pkce()[1])  # consent page open
+        code = self.code(exchanging, challenge)  # approved, code not yet exchanged
+        with mock.patch.object(oauth, "MAX_UNUSED_CLIENTS", 2):
+            for _ in range(5):
+                self.client(redirect_uris=["http://localhost:1/cb"])
+        self.assertIsNotNone(self.store.client(consenting["client_id"]))
+        self.assertEqual(self.exchange(exchanging, code, verifier).status_code, 200)
+
 
 class CodeFlowTest(OAuthCase):
     def test_full_flow(self):
@@ -373,6 +386,16 @@ class TokenLifecycleTest(OAuthCase):
         self.assertEqual(self.refresh(client, first["refresh_token"]).status_code, 400)
         self.assertRefused(second["access_token"])  # reuse after the grace period revokes the family
 
+    def test_only_one_retry(self):
+        client, first = self.sign_in()
+        second = self.refresh(client, first["refresh_token"]).json()
+        retry = self.refresh(client, first["refresh_token"]).json()
+        with self.assertLogs("nexus-mcp", "WARNING"):
+            again = self.refresh(client, first["refresh_token"])  # a replay, not a lost reply
+        self.assertEqual(again.status_code, 400)
+        self.assertRefused(second["access_token"])
+        self.assertRefused(retry["access_token"])
+
     def test_no_retry_grace_once_revoked(self):
         client, tokens = self.sign_in()
         second = self.refresh(client, tokens["refresh_token"]).json()
@@ -408,6 +431,41 @@ class TokenLifecycleTest(OAuthCase):
         self.assertEqual(res.status_code, 200)
         self.assertRefused(other["access_token"])
 
+    def test_public_and_basic_clients_can_revoke(self):
+        public, tokens = self.sign_in(self.client(token_endpoint_auth_method="none"))
+        res = self.http.post("/revoke", data={"token": tokens["access_token"], "client_id": public["client_id"]})
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertRefused(tokens["access_token"])
+
+        basic = self.client(token_endpoint_auth_method="client_secret_basic")
+        verifier, challenge = pkce()
+        code = self.code(basic, challenge)
+        auth = (basic["client_id"], basic["client_secret"])
+        grant = {"grant_type": "authorization_code", "code": code, "code_verifier": verifier, "redirect_uri": CLAUDE}
+        tokens = self.http.post("/token", auth=auth, data={**grant, "client_id": basic["client_id"]})
+        self.assertEqual(tokens.status_code, 200, tokens.text)
+        tokens = tokens.json()
+        res = self.http.post(
+            "/revoke", auth=auth, data={"token": tokens["refresh_token"], "client_id": basic["client_id"]}
+        )
+        self.assertEqual(res.status_code, 200, res.text)
+        self.assertRefused(tokens["access_token"])
+
+    def test_revoke_checks_the_client(self):
+        client, tokens = self.sign_in()
+        other = self.client()
+        res = self.http.post("/revoke", data={"token": tokens["access_token"], "client_id": client["client_id"],
+                                              "client_secret": "wrong"})  # fmt: skip
+        self.assertEqual(res.status_code, 401)
+        res = self.http.post("/revoke", data={"token": tokens["access_token"], "client_id": other["client_id"],
+                                              "client_secret": other["client_secret"]})  # fmt: skip
+        self.assertEqual(res.status_code, 200)  # someone else's token: ignored
+        self.assertWorks(tokens["access_token"])
+        res = self.http.post(
+            "/revoke", data={"client_id": client["client_id"], "client_secret": client["client_secret"]}
+        )
+        self.assertEqual(res.status_code, 400)
+
     def test_revoke_all_command(self):
         _, first = self.sign_in()
         _, second = self.sign_in()
@@ -440,6 +498,21 @@ class ConsentTest(OAuthCase):
         self.assertIn("being checked", busy.text)
         self.provider._verifying = False
         self.assertEqual(self.consent(nonce).status_code, 303)
+
+    def test_bodies_and_passphrases_are_capped(self):
+        nonce = self.start(self.client(), pkce()[1])
+        big = self.http.post("/consent", data={"request": nonce, "passphrase": "x" * 20_000, "action": "allow"})
+        self.assertEqual(big.status_code, 413)
+        with self.assertLogs("nexus-mcp", "WARNING"):
+            long = self.consent(nonce, PASSPHRASE + "x" * 1024)
+        self.assertEqual(long.status_code, 401)
+
+    def test_pending_requests_are_capped_overall(self):
+        client = self.client()
+        with mock.patch.object(oauth, "MAX_PENDING", 3):
+            nonces = [self.start(client, pkce()[1]) for _ in range(4)]
+        self.assertEqual(self.http.get("/consent", params={"request": nonces[0]}).status_code, 400)
+        self.assertEqual(self.consent(nonces[-1]).status_code, 303)
 
     def test_pending_requests_are_capped_per_client(self):
         owner, other = self.client(), self.client(redirect_uris=["http://localhost:1/cb"])
@@ -591,6 +664,13 @@ class StartupTest(QuietTestCase):
             self.assertNotIn(bad, str(raised.exception))
         with self.assertRaisesRegex(SystemExit, "outside the repo"):
             self.config(NEXUS_MCP_PUBLIC_HOST=PUBLIC, NEXUS_MCP_DB=str(oauth.REPO_ROOT / "auth.db"))
+
+    def test_stdio_needs_no_oauth_dependencies(self):
+        code = ("import sys; sys.modules['argon2'] = None; sys.path.insert(0, sys.argv[1]); import server; "
+                "assert 'oauth' not in sys.modules")  # fmt: skip
+        done = subprocess.run([sys.executable, "-c", code, str(Path(server_module.__file__).parent)],
+                              capture_output=True, text=True)  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
 
     def test_db_path_default_expands_home(self):
         with mock.patch.dict("os.environ", {"HOME": str(self.tmp)}):

@@ -32,7 +32,7 @@ import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
@@ -44,7 +44,8 @@ from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
 
-import oauth
+if TYPE_CHECKING:  # imported where needed: stdio mode doesn't need oauth's dependencies (argon2)
+    import oauth
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_URL = "http://127.0.0.1:5001"
@@ -427,9 +428,11 @@ class HttpSettings:
         )
 
 
-def load_auth_config(env, settings: HttpSettings) -> oauth.AuthConfig:
+def load_auth_config(env, settings: HttpSettings) -> "oauth.AuthConfig":
     """The OAuth server's settings. The issuer (and so the token audience, issuer + /mcp) is the
     public Funnel URL, or http://localhost:<port> when testing locally with NEXUS_MCP_LOCAL_AUTH=1."""
+    import oauth
+
     passphrase_hash = oauth.load_passphrase_hash(env)
     if settings.public_host and settings.local_auth:
         raise SystemExit("NEXUS_MCP_LOCAL_AUTH=1 is for testing without a public host: unset NEXUS_MCP_PUBLIC_HOST")
@@ -480,7 +483,7 @@ async def healthz(request: Request) -> JSONResponse:
 
 
 def build_http_app(
-    api: NexusApi, settings: HttpSettings, provider: oauth.OAuthProvider | None = None, **server_options: Any
+    api: NexusApi, settings: HttpSettings, provider: "oauth.OAuthProvider | None" = None, **server_options: Any
 ) -> Starlette:
     """The ASGI app for http mode: stateless streamable HTTP at /mcp (JSON responses, no
     sessions) and an unauthenticated GET /healthz. With an OAuth provider, the SDK serves the
@@ -492,15 +495,16 @@ def build_http_app(
     server = build_server(api, **server_options)
     server.middleware.append(log_tool_calls)
     server.custom_route("/healthz", methods=["GET"], include_in_schema=False)(healthz)
-    if provider:
-        server.custom_route("/consent", methods=["GET", "POST"], include_in_schema=False)(provider.consent)
-    return server.streamable_http_app(
+    app = server.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=transport_security(settings),
         host=BIND_HOST,
     )
+    if provider:
+        provider.install(app)
+    return app
 
 
 def command_parser() -> argparse.ArgumentParser:
@@ -527,6 +531,8 @@ def command_parser() -> argparse.ArgumentParser:
 
 
 def run_command(args: argparse.Namespace, env) -> None:
+    import oauth
+
     if args.command == "hash-passphrase":
         oauth.hash_passphrase_command()
         return
@@ -564,6 +570,8 @@ def main(env=os.environ, argv: list[str] | None = None):
             )
         provider = None
     else:
+        import oauth
+
         config = load_auth_config(env, settings)
         provider = oauth.OAuthProvider(config, oauth.Store(config.db_path))
     import uvicorn

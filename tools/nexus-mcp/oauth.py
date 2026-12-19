@@ -38,6 +38,7 @@ from urllib.parse import urlsplit
 import anyio.to_thread
 from argon2 import PasswordHasher, Type, extract_parameters
 from argon2.exceptions import InvalidHashError, VerificationError
+from mcp.server.auth.middleware.client_auth import AuthenticationError, ClientAuthenticator
 from mcp.server.auth.provider import (
     AccessToken,
     AuthorizationCode,
@@ -48,11 +49,17 @@ from mcp.server.auth.provider import (
     TokenError,
     construct_redirect_uri,
 )
+from mcp.server.auth.routes import REVOCATION_PATH
 from mcp.server.auth.settings import AuthSettings, ClientRegistrationOptions, RevocationOptions
+from mcp.server.transport_security import RequestBodyLimitMiddleware
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
+from mcp.shared.inbound import MCP_PROTOCOL_VERSION_HEADER
 from pydantic import AnyHttpUrl, AnyUrl, ValidationError
+from starlette.applications import Starlette
+from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from starlette.routing import Route, request_response
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DB = "~/.local/share/nexus-mcp/auth.db"
@@ -68,8 +75,11 @@ REFRESH_TTL = 30 * 24 * 60 * 60
 CODE_TTL = 60
 PENDING_TTL = 10 * 60  # how long a consent page stays usable
 MAX_PENDING_PER_CLIENT = 10  # beyond this a client's oldest pending request goes (others' are untouched)
-MAX_PENDING = 2000
-REFRESH_GRACE = 60  # a refresh token may be presented again this soon after use (a lost or concurrent reply)
+MAX_PENDING = 2000  # beyond this the oldest pending request goes
+REFRESH_GRACE = 60  # a used refresh token may be presented once more this soon (a lost or concurrent reply)
+FORM_LIMIT = 16 * 1024  # request body limit for /consent and /revoke
+MAX_PASSPHRASE = 1024
+NO_STORE = {"Cache-Control": "no-store", "Pragma": "no-cache"}
 LOCK_TRIES = 5
 LOCK_SECONDS = 15 * 60
 MIN_PASSPHRASE = 12
@@ -170,7 +180,8 @@ CREATE TABLE IF NOT EXISTS tokens (
     resource TEXT NOT NULL,
     expires_at REAL NOT NULL,
     revoked INTEGER NOT NULL DEFAULT 0,  -- rotated or revoked; kept until expiry to spot reuse
-    rotated_at REAL                 -- when a refresh token was used up by a refresh
+    rotated_at REAL,                -- when a refresh token was used up by a refresh
+    retried INTEGER NOT NULL DEFAULT 0  -- it has had its one retry (REFRESH_GRACE)
 );
 CREATE INDEX IF NOT EXISTS tokens_family ON tokens (family);
 CREATE INDEX IF NOT EXISTS tokens_client ON tokens (client_id);
@@ -187,6 +198,7 @@ class TokenRow:
     expires_at: float
     revoked: bool
     rotated_at: float | None
+    retried: bool
 
 
 class Store:
@@ -222,19 +234,21 @@ class Store:
         row = self._run("SELECT info FROM clients WHERE client_id = ?", (client_id,)).fetchone()
         return OAuthClientInformationFull.model_validate_json(row[0]) if row else None
 
-    def prune_unused_clients(self, keep: int) -> None:
+    def prune_unused_clients(self, keep: int, busy: set[str]) -> None:
         """Drops self-registered clients that never got a token once they're a day old, and the
-        oldest of them beyond `keep` (so a registration flood can't fill the DB or block others)."""
-        unused = "manual = 0 AND signed_in = 0"
+        oldest of them beyond `keep` (so a registration flood can't fill the DB), sparing clients
+        mid sign-in: `busy` (a consent page open) or holding an unexchanged code."""
+        now = time.time()
         with self._lock, self._db:
-            self._db.execute(
-                f"DELETE FROM clients WHERE {unused} AND created_at < ?", (time.time() - STALE_CLIENT_SECONDS,)
-            )
-            self._db.execute(
-                f"DELETE FROM clients WHERE client_id IN (SELECT client_id FROM clients WHERE {unused}"
-                " ORDER BY created_at DESC, rowid DESC LIMIT -1 OFFSET ?)",
-                (keep,),
-            )
+            rows = self._db.execute(
+                "SELECT client_id, created_at FROM clients WHERE manual = 0 AND signed_in = 0"
+                " AND client_id NOT IN (SELECT client_id FROM codes WHERE used = 0 AND expires_at >= ?)"
+                " ORDER BY created_at DESC, rowid DESC",
+                (now,),
+            ).fetchall()
+            idle = [(cid, created) for cid, created in rows if cid not in busy]
+            doomed = [cid for n, (cid, created) in enumerate(idle) if n >= keep or created < now - STALE_CLIENT_SECONDS]
+            self._db.executemany("DELETE FROM clients WHERE client_id = ?", [(cid,) for cid in doomed])
 
     # authorization codes
 
@@ -277,13 +291,22 @@ class Store:
 
     def token(self, token: str, kind: str | None = None) -> TokenRow | None:
         row = self._run(
-            "SELECT kind, client_id, family, scopes, resource, expires_at, revoked, rotated_at FROM tokens"
+            "SELECT kind, client_id, family, scopes, resource, expires_at, revoked, rotated_at, retried FROM tokens"
             " WHERE token_hash = ?",
             (_digest(token),),
         ).fetchone()
         if not row or (kind and row[0] != kind):
             return None
-        return TokenRow(row[0], row[1], row[2], row[3].split(), row[4], row[5], bool(row[6]), row[7])
+        return TokenRow(row[0], row[1], row[2], row[3].split(), row[4], row[5], bool(row[6]), row[7], bool(row[8]))
+
+    def claim_retry(self, token: str) -> bool:
+        """Uses up a rotated refresh token's one retry; False if it already had it."""
+        cur = self._run(
+            "UPDATE tokens SET retried = 1 WHERE token_hash = ? AND kind = 'refresh' AND rotated_at IS NOT NULL"
+            " AND retried = 0",
+            (_digest(token),),
+        )
+        return cur.rowcount == 1
 
     def family_live(self, family: str) -> bool:
         """Whether the family still has a usable refresh token (it wasn't revoked)."""
@@ -445,7 +468,7 @@ class OAuthProvider:
                     "redirect URIs must be Claude's OAuth callback or http://localhost (MCP Inspector)",
                 )
         self.store.add_client(client_info)
-        self.store.prune_unused_clients(keep=MAX_UNUSED_CLIENTS)
+        self.store.prune_unused_clients(MAX_UNUSED_CLIENTS, busy={p.client_id for p in self._pending.values()})
         log.info("auth: registered client=%s", client_info.client_id)
 
     # authorization: /authorize (checked by the SDK) hands over here, and the owner approves on /consent
@@ -458,8 +481,8 @@ class OAuthProvider:
         mine = [k for k, p in self._pending.items() if p.client_id == client.client_id]
         for key in mine[: len(mine) - MAX_PENDING_PER_CLIENT + 1]:  # oldest first
             del self._pending[key]
-        if len(self._pending) >= MAX_PENDING:
-            raise AuthorizeError("temporarily_unavailable", "too many sign-ins in progress; try again shortly")
+        while len(self._pending) >= MAX_PENDING:
+            del self._pending[next(iter(self._pending))]
         nonce = secrets.token_urlsafe(32)
         self._pending[nonce] = Pending(client.client_id, params, now + PENDING_TTL)
         return f"/consent?request={nonce}"
@@ -504,7 +527,9 @@ class OAuthProvider:
         passphrase = passphrase if isinstance(passphrase, str) else ""
         self._verifying = True
         try:
-            ok = await anyio.to_thread.run_sync(verify_passphrase, self.config.passphrase_hash, passphrase)
+            ok = len(passphrase) <= MAX_PASSPHRASE and await anyio.to_thread.run_sync(
+                verify_passphrase, self.config.passphrase_hash, passphrase
+            )
         finally:
             self._verifying = False
         if not ok:
@@ -610,17 +635,20 @@ class OAuthProvider:
         row = self.store.token(refresh_token.token, "refresh")
         if not row:
             raise TokenError("invalid_grant", "refresh token does not exist")
-        # Already used: only a retry within the grace period (the client lost or raced the reply)
-        # gets here and gets another pair, alongside the first (like Auth0's reuse interval).
-        if not self.store.rotate_refresh(refresh_token.token) and not self._retry(row):
+        # Already used: only its one retry within the grace period (the client lost or raced the
+        # reply) gets here, and gets another pair alongside the first (like Auth0's reuse interval).
+        if not self.store.rotate_refresh(refresh_token.token) and not (
+            self._retry(row) and self.store.claim_retry(refresh_token.token)
+        ):
             raise TokenError("invalid_grant", "refresh token already used")
         log.info("auth: tokens refreshed client=%s", client.client_id)
         return self._issue(client.client_id, row.family, scopes)
 
     def _retry(self, row: TokenRow) -> bool:
-        """A used-up refresh token presented again within the grace period, its family still live."""
+        """A used-up refresh token presented again within the grace period, for the first time,
+        its family still live."""
         recent = row.rotated_at is not None and time.time() - row.rotated_at <= REFRESH_GRACE
-        return recent and self.store.family_live(row.family)
+        return recent and not row.retried and self.store.family_live(row.family)
 
     def _issue(self, client_id: str, family: str, scopes: list[str]) -> OAuthToken:
         access, refresh = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -648,6 +676,39 @@ class OAuthProvider:
         if row:
             self.store.revoke_family(row.family)
             log.info("auth: tokens revoked client=%s", row.client_id)
+
+    async def revoke(self, request: Request) -> Response:
+        """RFC 7009 /revoke, in place of the SDK's handler, whose form model requires a
+        client_secret field, so public and client_secret_basic clients couldn't revoke."""
+        try:
+            client = await ClientAuthenticator(self).authenticate_request(request)
+        except AuthenticationError as e:
+            return JSONResponse({"error": "invalid_client", "error_description": e.message}, 401, headers=NO_STORE)
+        token = (await request.form()).get("token")
+        if not isinstance(token, str) or not token:
+            return JSONResponse({"error": "invalid_request", "error_description": "token is required"}, 400,
+                                headers=NO_STORE)  # fmt: skip
+        row = self.store.token(token)
+        if row and row.client_id == client.client_id:  # others' tokens and unknown ones: 200, per the RFC
+            self.store.revoke_family(row.family)
+            log.info("auth: tokens revoked client=%s", row.client_id)
+        return Response(status_code=200, headers=NO_STORE)
+
+    def install(self, app: Starlette) -> None:
+        """Adds the consent page to the app and swaps in this /revoke, both with a body limit."""
+        revoke = CORSMiddleware(
+            RequestBodyLimitMiddleware(request_response(self.revoke), FORM_LIMIT),
+            allow_origins="*",
+            allow_methods=["POST", "OPTIONS"],
+            allow_headers=[MCP_PROTOCOL_VERSION_HEADER],
+        )
+        routes = app.router.routes
+        sdk = [n for n, route in enumerate(routes) if getattr(route, "path", None) == REVOCATION_PATH]
+        if len(sdk) != 1:
+            raise RuntimeError(f"expected the SDK's {REVOCATION_PATH} route")
+        routes[sdk[0]] = Route(REVOCATION_PATH, revoke, methods=["POST", "OPTIONS"])
+        consent = RequestBodyLimitMiddleware(request_response(self.consent), FORM_LIMIT)
+        routes.append(Route("/consent", consent, methods=["GET", "POST"], include_in_schema=False))
 
 
 # --- consent page --------------------------------------------------------------------------
