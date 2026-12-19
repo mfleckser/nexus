@@ -49,22 +49,33 @@ class TransportChoiceTest(unittest.TestCase):
             load_transport({"NEXUS_MCP_TRANSPORT": "sse"})
 
     def test_http_settings(self):
-        self.assertEqual(HttpSettings.from_env({}), HttpSettings(port=5002, public_host=None))
+        self.assertEqual(HttpSettings.from_env({}), HttpSettings(port=5002, public_host=None, public_port=443))
         got = HttpSettings.from_env(
             {
                 "NEXUS_MCP_PORT": "5065",
                 "NEXUS_MCP_PUBLIC_HOST": " Pi.Tailnet.ts.net ",
+                "NEXUS_MCP_PUBLIC_PORT": " 8443 ",
                 "NEXUS_MCP_ALLOW_UNAUTHENTICATED": "1",
             }
         )
-        self.assertEqual(got, HttpSettings(port=5065, public_host=PUBLIC, allow_unauthenticated=True))
+        self.assertEqual(got, HttpSettings(port=5065, public_host=PUBLIC, public_port=8443, allow_unauthenticated=True))
         self.assertFalse(HttpSettings.from_env({"NEXUS_MCP_ALLOW_UNAUTHENTICATED": "true"}).allow_unauthenticated)
-        for port in ("0", "65536", "http", "-1"):
-            with self.assertRaisesRegex(SystemExit, "NEXUS_MCP_PORT"):
-                HttpSettings.from_env({"NEXUS_MCP_PORT": port})
-        for host in ("https://pi.tailnet.ts.net", "pi.tailnet.ts.net:8443", "pi.tailnet.ts.net/mcp", "a..b"):
+        for name in ("NEXUS_MCP_PORT", "NEXUS_MCP_PUBLIC_PORT"):
+            for port in ("0", "65536", "http", "-1", "443.0", "²"):
+                with self.assertRaisesRegex(SystemExit, f"^{name} must be a port number \\(1-65535\\)"):
+                    HttpSettings.from_env({name: port})
+        for host in ("https://pi.tailnet.ts.net", "pi.tailnet.ts.net:443", "pi.tailnet.ts.net/mcp", "a..b"):
             with self.assertRaisesRegex(SystemExit, "NEXUS_MCP_PUBLIC_HOST"):
                 HttpSettings.from_env({"NEXUS_MCP_PUBLIC_HOST": host})
+
+    def test_public_base_url(self):
+        self.assertIsNone(HttpSettings().public_base_url)
+        self.assertIsNone(HttpSettings(public_port=8443).public_base_url)
+        self.assertEqual(HttpSettings(public_host=PUBLIC).public_base_url, f"https://{PUBLIC}")
+        self.assertEqual(HttpSettings(public_host=PUBLIC, public_port=443).public_base_url, f"https://{PUBLIC}")
+        self.assertEqual(HttpSettings(public_host=PUBLIC, public_port=8443).public_base_url, f"https://{PUBLIC}:8443")
+        env = {"NEXUS_MCP_PUBLIC_HOST": PUBLIC, "NEXUS_MCP_PUBLIC_PORT": "10000"}
+        self.assertEqual(HttpSettings.from_env(env).public_base_url, f"https://{PUBLIC}:10000")
 
     def test_transport_security(self):
         local = transport_security(HttpSettings())
@@ -72,10 +83,18 @@ class TransportChoiceTest(unittest.TestCase):
         self.assertIn("127.0.0.1:*", local.allowed_hosts)
         self.assertFalse(any("ts.net" in h for h in local.allowed_hosts + local.allowed_origins))
         public = transport_security(HttpSettings(public_host=PUBLIC))
-        for host in (PUBLIC, f"{PUBLIC}:8443", "localhost:*"):
-            self.assertIn(host, public.allowed_hosts)
-        for origin in (f"https://{PUBLIC}", f"https://{PUBLIC}:8443"):
-            self.assertIn(origin, public.allowed_origins)
+        self.assertEqual([h for h in public.allowed_hosts if PUBLIC in h], [PUBLIC, f"{PUBLIC}:443"])
+        self.assertEqual(
+            [o for o in public.allowed_origins if PUBLIC in o], [f"https://{PUBLIC}", f"https://{PUBLIC}:443"]
+        )
+        self.assertIn("localhost:*", public.allowed_hosts)
+        custom = transport_security(HttpSettings(public_host=PUBLIC, public_port=8443))
+        self.assertEqual([h for h in custom.allowed_hosts if PUBLIC in h], [PUBLIC, f"{PUBLIC}:8443"])
+        self.assertEqual(
+            [o for o in custom.allowed_origins if PUBLIC in o], [f"https://{PUBLIC}", f"https://{PUBLIC}:8443"]
+        )
+        self.assertEqual(custom.allowed_hosts[: len(local.allowed_hosts)], local.allowed_hosts)
+        self.assertEqual(custom.allowed_origins[: len(local.allowed_origins)], local.allowed_origins)
 
 
 class MainTest(QuietTestCase):
@@ -120,12 +139,20 @@ class HttpAppTest(QuietTestCase):
     def test_host_check(self):
         with self.client() as c:
             self.assertEqual(c.post("/mcp", headers=MCP_HEADERS, json=LIST_TOOLS).status_code, 200)
-            for host in (PUBLIC, f"{PUBLIC}:8443", "localhost:5002"):
+            for host in (PUBLIC, f"{PUBLIC}:443", "localhost:5002"):
                 res = c.post("/mcp", headers={**MCP_HEADERS, "host": host}, json=LIST_TOOLS)
                 self.assertEqual(res.status_code, 200, host)
-            for host in ("evil.example.com", f"{PUBLIC}:9999", f"{PUBLIC}.evil.example.com"):
+            for host in ("evil.example.com", f"{PUBLIC}:8443", f"{PUBLIC}.evil.example.com"):
                 res = c.post("/mcp", headers={**MCP_HEADERS, "host": host}, json=LIST_TOOLS)
                 self.assertEqual(res.status_code, 421, host)
+
+    def test_host_check_on_a_custom_public_port(self):
+        with self.client(HttpSettings(public_host=PUBLIC, public_port=8443)) as c:
+            for host in (PUBLIC, f"{PUBLIC}:8443"):
+                res = c.post("/mcp", headers={**MCP_HEADERS, "host": host}, json=LIST_TOOLS)
+                self.assertEqual(res.status_code, 200, host)
+            res = c.post("/mcp", headers={**MCP_HEADERS, "host": f"{PUBLIC}:443"}, json=LIST_TOOLS)
+            self.assertEqual(res.status_code, 421)
 
     def test_public_host_needs_configuring(self):
         with self.client(HttpSettings()) as c:
@@ -134,11 +161,12 @@ class HttpAppTest(QuietTestCase):
 
     def test_origin_check(self):
         with self.client() as c:
-            for origin in (f"https://{PUBLIC}:8443", "http://localhost:6274"):
+            for origin in (f"https://{PUBLIC}", f"https://{PUBLIC}:443", "http://localhost:6274"):
                 res = c.post("/mcp", headers={**MCP_HEADERS, "origin": origin}, json=LIST_TOOLS)
                 self.assertEqual(res.status_code, 200, origin)
-            res = c.post("/mcp", headers={**MCP_HEADERS, "origin": "https://evil.example.com"}, json=LIST_TOOLS)
-            self.assertEqual(res.status_code, 403)
+            for origin in ("https://evil.example.com", f"https://{PUBLIC}:8443", f"http://{PUBLIC}"):
+                res = c.post("/mcp", headers={**MCP_HEADERS, "origin": origin}, json=LIST_TOOLS)
+                self.assertEqual(res.status_code, 403, origin)
 
     def test_stateless_json_responses(self):
         with self.client() as c:

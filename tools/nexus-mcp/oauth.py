@@ -140,7 +140,7 @@ def load_db_path(env) -> Path:
 
 @dataclass(frozen=True)
 class AuthConfig:
-    issuer: str  # https://<public host>:8443, or http://localhost:<port> for local testing
+    issuer: str  # HttpSettings.public_base_url (https://<public host>), or http://localhost:<port> locally
     passphrase_hash: str
     db_path: Path
 

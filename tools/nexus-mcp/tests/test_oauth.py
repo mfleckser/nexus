@@ -35,7 +35,7 @@ PASSPHRASE = "correct horse battery staple"
 # Cheap argon2id parameters keep the suite fast; verification reads them from the hash.
 PASSPHRASE_HASH = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1).hash(PASSPHRASE)
 WRONG = "Tr0ub4dor&3 guess"
-ISSUER = f"https://{PUBLIC}:8443"
+ISSUER = f"https://{PUBLIC}"  # Funnel on 443: no port in any URL
 RESOURCE = f"{ISSUER}/mcp"
 CLAUDE = "https://claude.ai/api/mcp/auth_callback"
 T0 = 1_900_000_000.0
@@ -55,6 +55,7 @@ class OAuthCase(QuietTestCase):
     """An authenticated http app on the public host, with its own temp DB and a frozen clock."""
 
     issuer = ISSUER
+    settings = HttpSettings(public_host=PUBLIC)
 
     def setUp(self):
         super().setUp()
@@ -76,7 +77,7 @@ class OAuthCase(QuietTestCase):
 
     def build_app(self):
         self.api = FakeApi()
-        return build_http_app(self.api, HttpSettings(public_host=PUBLIC), self.provider)
+        return build_http_app(self.api, self.settings, self.provider)
 
     # steps of the flow
 
@@ -161,6 +162,7 @@ class MetadataTest(OAuthCase):
                           ("registration_endpoint", "/register"), ("revocation_endpoint", "/revoke")):  # fmt: skip
             self.assertEqual(meta[key], ISSUER + path)
         self.assertEqual(meta["code_challenge_methods_supported"], ["S256"])
+        self.assertNotIn(":443", json.dumps([prm, meta]))
 
     def test_mcp_needs_a_valid_token(self):
         res = self.mcp(None)
@@ -168,6 +170,7 @@ class MetadataTest(OAuthCase):
         self.assertIn(
             f'resource_metadata="{ISSUER}/.well-known/oauth-protected-resource/mcp"', res.headers["www-authenticate"]
         )
+        self.assertNotIn(":443", res.headers["www-authenticate"])
         self.assertRefused("not-a-token")
         for header in ("Bearer", "Bearer ", "Basic dXNlcjpwYXNz", "token-without-scheme"):
             res = self.http.post("/mcp", headers={**MCP_HEADERS, "authorization": header}, json=LIST_TOOLS)
@@ -191,6 +194,30 @@ class MetadataTest(OAuthCase):
         self.assertEqual(res.status_code, 403)
         self.assertIn('error="insufficient_scope"', res.headers["www-authenticate"])
         self.assertEqual(self.api.calls, [])
+
+
+class CustomPublicPortTest(OAuthCase):
+    """NEXUS_MCP_PUBLIC_PORT other than 443: the port is part of the issuer and the token audience."""
+
+    issuer = f"https://{PUBLIC}:10443"
+    settings = HttpSettings(public_host=PUBLIC, public_port=10443)
+
+    def test_metadata_and_audience_carry_the_port(self):
+        prm = self.http.get("/.well-known/oauth-protected-resource/mcp").json()
+        self.assertEqual((prm["resource"], prm["authorization_servers"]), (f"{self.issuer}/mcp", [self.issuer]))
+        meta = self.http.get("/.well-known/oauth-authorization-server").json()
+        self.assertEqual((meta["issuer"], meta["token_endpoint"]), (self.issuer, f"{self.issuer}/token"))
+        self.assertIn(
+            f'resource_metadata="{self.issuer}/.well-known/oauth-protected-resource/mcp"',
+            self.mcp(None).headers["www-authenticate"],
+        )
+        client = self.client()
+        _, challenge = pkce()
+        res = self.authorize(client, challenge, resource=RESOURCE)  # the 443 URL is another resource
+        self.assertEqual(query(res.headers["location"])["error"], "invalid_target")
+        verifier, challenge = pkce()
+        tokens = self.exchange(client, self.code(client, challenge, resource=f"{self.issuer}/mcp"), verifier).json()
+        self.assertWorks(tokens["access_token"])
 
 
 class RegistrationTest(OAuthCase):
@@ -370,7 +397,7 @@ class CodeFlowTest(OAuthCase):
         _, challenge = pkce()
         res = self.authorize(client, challenge, resource="https://other.example.com/mcp")
         self.assertEqual(query(res.headers["location"])["error"], "invalid_target")
-        self.start(client, challenge, resource=f"https://{PUBLIC.upper()}:8443/mcp/")  # same URL, spelled differently
+        self.start(client, challenge, resource=f"https://{PUBLIC.upper()}:443/mcp/")  # same URL, spelled differently
 
         # a token bound to another resource (say, from a local test run on the same DB) is refused
         self.store.add_tokens([("foreign", "access", client["client_id"], "f1", ["nexus"],
@@ -722,6 +749,8 @@ class StartupTest(QuietTestCase):
         config = self.config(NEXUS_MCP_PUBLIC_HOST=PUBLIC)
         self.assertEqual((config.issuer, config.resource), (ISSUER, RESOURCE))
         self.assertEqual(config.db_path, self.tmp / "auth.db")
+        custom = self.config(NEXUS_MCP_PUBLIC_HOST=PUBLIC, NEXUS_MCP_PUBLIC_PORT="10443")
+        self.assertEqual((custom.issuer, custom.resource), (f"https://{PUBLIC}:10443", f"https://{PUBLIC}:10443/mcp"))
         local = self.config(NEXUS_MCP_LOCAL_AUTH="1", NEXUS_MCP_PORT="5065")
         self.assertEqual(local.resource, "http://localhost:5065/mcp")
 
