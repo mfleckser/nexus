@@ -35,7 +35,7 @@ PASSPHRASE = "correct horse battery staple"
 # Cheap argon2id parameters keep the suite fast; verification reads them from the hash.
 PASSPHRASE_HASH = PasswordHasher(time_cost=1, memory_cost=64, parallelism=1).hash(PASSPHRASE)
 WRONG = "Tr0ub4dor&3 guess"
-ISSUER = f"https://{PUBLIC}:8443"
+ISSUER = f"https://{PUBLIC}"
 RESOURCE = f"{ISSUER}/mcp"
 CLAUDE = "https://claude.ai/api/mcp/auth_callback"
 T0 = 1_900_000_000.0
@@ -332,7 +332,7 @@ class CodeFlowTest(OAuthCase):
         _, challenge = pkce()
         res = self.authorize(client, challenge, resource="https://other.example.com/mcp")
         self.assertEqual(query(res.headers["location"])["error"], "invalid_target")
-        self.start(client, challenge, resource=f"https://{PUBLIC.upper()}:8443/mcp/")  # same URL, spelled differently
+        self.start(client, challenge, resource=f"https://{PUBLIC.upper()}:443/mcp/")  # same URL, spelled differently
 
         # a token bound to another resource (say, from a local test run on the same DB) is refused
         self.store.add_tokens([("foreign", "access", client["client_id"], "f1", ["nexus"],
