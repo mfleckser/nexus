@@ -13,6 +13,10 @@ Tokens are never printed.
 
     NEXUS_MCP_ACCESS_TOKEN=... venv/bin/python smoke.py --http http://127.0.0.1:5002/mcp
     venv/bin/python smoke.py --http http://localhost:5002/mcp --sign-in
+    venv/bin/python smoke.py --http https://<pi>.<tailnet>.ts.net/mcp --sign-in  # via Funnel (443), as Claude
+
+The connector's public URL has no port: Funnel serves it on 443 (NEXUS_MCP_PUBLIC_PORT), the only
+port Claude connects to.
 
 Setup and cleanup (the project and the rows the tools can't delete) go straight to the API, so
 NEXUS_API_URL / NEXUS_API_TOKEN (or frontend/.env) must name the backend the server uses.

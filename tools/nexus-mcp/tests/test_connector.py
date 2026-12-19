@@ -125,7 +125,10 @@ class HttpConnectorTest(ConnectorCase):
     async def sign_in(self, http, passphrase=PASSPHRASE) -> dict:
         res = await http.post("/mcp", headers=MCP_HEADERS, json=LIST_TOOLS)
         self.assertEqual(res.status_code, 401)
-        return await smoke.sign_in(http, smoke.resource_metadata_url(res), passphrase)
+        metadata_url = smoke.resource_metadata_url(res)
+        # NEXUS_MCP_PUBLIC_PORT unset: Funnel on 443, so no port in the URLs Claude is sent to
+        self.assertEqual(metadata_url, f"https://{PUBLIC}/.well-known/oauth-protected-resource/mcp")
+        return await smoke.sign_in(http, metadata_url, passphrase)
 
     async def tool_calls(self, token: str) -> dict:
         """Calls a read, a write and a failing tool with the MCP SDK's client and the bearer token."""
