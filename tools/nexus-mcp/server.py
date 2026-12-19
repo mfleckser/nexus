@@ -525,7 +525,12 @@ def command_parser() -> argparse.ArgumentParser:
         metavar="URI",
         help="repeatable; default: Claude's OAuth callback URLs",
     )
-    register.add_argument("--public", action="store_true", help="a public client (no secret; PKCE only)")
+    register.add_argument(
+        "--auth-method",
+        choices=["client_secret_post", "client_secret_basic", "none"],
+        default="client_secret_post",
+        help="how it authenticates at /token; none = a public client (PKCE only, no secret)",
+    )
     commands.add_parser("revoke-all", help="revoke every access and refresh token")
     return parser
 
@@ -544,7 +549,7 @@ def run_command(args: argparse.Namespace, env) -> None:
     store = oauth.Store(path)
     try:
         if args.command == "register-client":
-            oauth.register_client_command(store, args.name, args.redirect_uris, args.public)
+            oauth.register_client_command(store, args.name, args.redirect_uris, args.auth_method)
         else:
             oauth.revoke_all_command(store)
     finally:

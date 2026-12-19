@@ -196,7 +196,7 @@ class RegistrationTest(OAuthCase):
     def test_unused_registrations_are_pruned_and_capped(self):
         old = self.client()
         manual = io.StringIO()
-        oauth.register_client_command(self.store, "By hand", None, public=False, out=manual)
+        oauth.register_client_command(self.store, "By hand", None, out=manual)
         manual_id = json.loads(manual.getvalue())["client_id"]
         used, _ = self.sign_in()
         oauth.revoke_all_command(self.store, out=io.StringIO())  # a client that signed in once stays
@@ -516,7 +516,12 @@ class ConsentTest(OAuthCase):
 
     def test_pending_requests_are_capped_per_client(self):
         owner, other = self.client(), self.client(redirect_uris=["http://localhost:1/cb"])
+        tabs = [self.start(owner, pkce()[1]) for _ in range(oauth.MAX_PENDING_PER_CLIENT)]
+        for nonce in tabs:  # up to the cap, all stay open
+            self.assertEqual(self.http.get("/consent", params={"request": nonce}).status_code, 200)
         mine = self.start(owner, pkce()[1])
+        self.assertEqual(self.http.get("/consent", params={"request": tabs[0]}).status_code, 400)
+        self.assertEqual(self.http.get("/consent", params={"request": tabs[1]}).status_code, 200)
         flood = [self.start(other, pkce()[1]) for _ in range(oauth.MAX_PENDING_PER_CLIENT + 1)]
         self.assertEqual(self.http.get("/consent", params={"request": flood[0]}).status_code, 400)
         self.assertEqual(self.http.get("/consent", params={"request": flood[-1]}).status_code, 200)
@@ -736,10 +741,13 @@ class CommandTest(QuietTestCase):
         self.assertEqual((client.client_name, client.client_secret), ("Claude", shown["client_secret"]))
         self.assertEqual(client.scope, "nexus")
 
-        public = json.loads(self.run_main("register-client", "--public", "--name", "Mine", "--redirect-uri",
-                                          "https://example.com/cb"))  # fmt: skip
+        args = ["--auth-method", "none", "--name", "Mine", "--redirect-uri", "https://example.com/cb"]
+        public = json.loads(self.run_main("register-client", *args))
         self.assertNotIn("client_secret", public)
         self.assertEqual(store.client(public["client_id"]).token_endpoint_auth_method, "none")
+        basic = json.loads(self.run_main("register-client", "--auth-method", "client_secret_basic"))
+        self.assertEqual(store.client(basic["client_id"]).token_endpoint_auth_method, "client_secret_basic")
+        self.assertIn("client_secret", basic)
         for bad in ("http://example.com/cb", "not a url"):
             with self.assertRaises(SystemExit):
                 self.run_main("register-client", "--redirect-uri", bad)

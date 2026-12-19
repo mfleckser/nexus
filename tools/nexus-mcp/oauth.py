@@ -479,7 +479,7 @@ class OAuthProvider:
         now = time.time()
         self._pending = {k: p for k, p in self._pending.items() if p.expires_at > now}
         mine = [k for k, p in self._pending.items() if p.client_id == client.client_id]
-        for key in mine[: len(mine) - MAX_PENDING_PER_CLIENT + 1]:  # oldest first
+        for key in mine[: max(0, len(mine) - MAX_PENDING_PER_CLIENT + 1)]:  # oldest first
             del self._pending[key]
         while len(self._pending) >= MAX_PENDING:
             del self._pending[next(iter(self._pending))]
@@ -779,9 +779,12 @@ def hash_passphrase_command(ask=None, out=None) -> None:
     print(_hasher.hash(first), file=out or sys.stdout)
 
 
-def register_client_command(store: Store, name: str, redirect_uris: list[str] | None, public: bool, out=None) -> None:
+def register_client_command(
+    store: Store, name: str, redirect_uris: list[str] | None, auth_method: str = "client_secret_post", out=None
+) -> None:
     """Registers a client by hand (for a client that can't register itself) and prints its id and secret."""
     uris = redirect_uris or list(CLAUDE_CALLBACKS)
+    public = auth_method == "none"
     for uri in uris:
         try:
             parsed = AnyUrl(uri)
@@ -796,7 +799,7 @@ def register_client_command(store: Store, name: str, redirect_uris: list[str] | 
         client_secret_expires_at=None if public else 0,
         client_name=name,
         redirect_uris=uris,
-        token_endpoint_auth_method="none" if public else "client_secret_post",
+        token_endpoint_auth_method=auth_method,
         grant_types=["authorization_code", "refresh_token"],
         response_types=["code"],
         scope=SCOPE,
