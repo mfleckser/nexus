@@ -6,4 +6,4 @@ target-version = "py312"
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["server"]
+known-first-party = ["server", "oauth"]
