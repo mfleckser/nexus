@@ -104,8 +104,8 @@ class MainTest(QuietTestCase):
         run.assert_called_once_with()
         serve.assert_not_called()
 
-    def test_http_refuses_to_start_without_the_dev_escape_hatch(self):
-        with mock.patch("uvicorn.run") as serve, self.assertRaisesRegex(SystemExit, "NEXUS_MCP_ALLOW_UNAUTHENTICATED"):
+    def test_http_refuses_to_start_without_auth_settings(self):
+        with mock.patch("uvicorn.run") as serve, self.assertRaisesRegex(SystemExit, "NEXUS_MCP_OWNER_PASSPHRASE_HASH"):
             main({**API_ENV, "NEXUS_MCP_TRANSPORT": "http"})
         serve.assert_not_called()
 

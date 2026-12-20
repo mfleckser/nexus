@@ -8,24 +8,32 @@ MAIN_VITE_NEXUS_API_URL / MAIN_VITE_NEXUS_API_TOKEN from frontend/.env (the same
 backend the desktop app uses), else the local default http://127.0.0.1:5001.
 
 Transport (NEXUS_MCP_TRANSPORT):
-- stdio (default): what Claude Code runs, registered in the repo's .mcp.json.
+- stdio (default): what Claude Code runs, registered in the repo's .mcp.json. No auth.
 - http: stateless streamable HTTP at /mcp plus GET /healthz, bound to
   127.0.0.1:NEXUS_MCP_PORT (default 5002), for a custom connector in Claude reached
   through Tailscale Funnel on https://NEXUS_MCP_PUBLIC_HOST (port NEXUS_MCP_PUBLIC_PORT,
   default 443: Claude only connects to connectors on 443). Host/Origin headers must name
-  that host or localhost (the SDK's DNS-rebinding check).
+  that host or localhost (the SDK's DNS-rebinding check). /mcp needs an OAuth access token
+  from the built-in single-owner authorization server (oauth.py): needs
+  NEXUS_MCP_OWNER_PASSPHRASE_HASH, and NEXUS_MCP_PUBLIC_HOST (or NEXUS_MCP_LOCAL_AUTH=1 to
+  test against http://localhost:<port> with MCP Inspector). NEXUS_MCP_DB is its SQLite file.
+
+Commands: `python server.py` serves; `hash-passphrase`, `register-client` and `revoke-all`
+manage the OAuth server (python server.py --help).
 """
 
+import argparse
 import json
 import logging
 import os
 import re
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.context import CallNext, HandlerResult, ServerRequestContext
@@ -36,6 +44,9 @@ from mcp.types import ToolAnnotations
 from starlette.applications import Starlette
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
+if TYPE_CHECKING:  # imported where needed: stdio mode doesn't need oauth's dependencies (argon2)
+    import oauth
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_URL = "http://127.0.0.1:5001"
@@ -396,6 +407,7 @@ class HttpSettings:
     public_host: str | None = None  # the Funnel name, e.g. pi.tailnet.ts.net
     public_port: int = DEFAULT_PUBLIC_PORT  # the port Funnel serves it on
     allow_unauthenticated: bool = False
+    local_auth: bool = False  # OAuth for http://localhost:<port> only (Inspector), no public host
 
     @property
     def public_base_url(self) -> str | None:
@@ -414,13 +426,17 @@ class HttpSettings:
             raise SystemExit(
                 "NEXUS_MCP_PUBLIC_HOST must be a bare host name like pi.tailnet.ts.net (no scheme, port or path)"
             )
-        # Dev-only escape hatch until the OAuth workstream lands: http mode has no auth
-        # yet, so it refuses to start unless this is set, and also refuses if the public
-        # host is set with it (main), so only localhost Host headers get through. Never set
-        # it on a host with Funnel on.
+        # Dev-only escape hatch: serve /mcp without OAuth. main() refuses it together with
+        # the public host, so only localhost Host headers get through. Never set it on a host
+        # with Funnel on (./serve always clears it).
         allow_unauthenticated = env.get("NEXUS_MCP_ALLOW_UNAUTHENTICATED") == "1"
+        local_auth = env.get("NEXUS_MCP_LOCAL_AUTH") == "1"
         return cls(
-            port=port, public_host=public_host, public_port=public_port, allow_unauthenticated=allow_unauthenticated
+            port=port,
+            public_host=public_host,
+            public_port=public_port,
+            allow_unauthenticated=allow_unauthenticated,
+            local_auth=local_auth,
         )
 
 
@@ -430,6 +446,27 @@ def _port_from_env(env, name: str, default: int) -> int:
     if not 0 < port < 65536:
         raise SystemExit(f"{name} must be a port number (1-65535), not {raw!r}")
     return port
+
+
+def load_auth_config(env, settings: HttpSettings) -> "oauth.AuthConfig":
+    """The OAuth server's settings. The issuer (and so the token audience, issuer + /mcp) is the
+    public Funnel URL (settings.public_base_url), or http://localhost:<port> when testing
+    locally with NEXUS_MCP_LOCAL_AUTH=1."""
+    import oauth
+
+    passphrase_hash = oauth.load_passphrase_hash(env)
+    if settings.public_host and settings.local_auth:
+        raise SystemExit("NEXUS_MCP_LOCAL_AUTH=1 is for testing without a public host: unset NEXUS_MCP_PUBLIC_HOST")
+    if settings.public_base_url:
+        issuer = settings.public_base_url
+    elif settings.local_auth:
+        issuer = f"http://localhost:{settings.port}"
+    else:
+        raise SystemExit(
+            "http mode needs NEXUS_MCP_PUBLIC_HOST, the Funnel name Claude reaches it at (e.g. pi.tailnet.ts.net). "
+            "To test OAuth locally (MCP Inspector at http://localhost:<port>/mcp), set NEXUS_MCP_LOCAL_AUTH=1 instead."
+        )
+    return oauth.AuthConfig(issuer=issuer, passphrase_hash=passphrase_hash, db_path=oauth.load_db_path(env))
 
 
 def transport_security(settings: HttpSettings) -> TransportSecuritySettings:
@@ -466,49 +503,117 @@ async def healthz(request: Request) -> JSONResponse:
     return JSONResponse({"ok": True})
 
 
-def build_http_app(api: NexusApi, settings: HttpSettings, **server_options: Any) -> Starlette:
+def build_http_app(
+    api: NexusApi, settings: HttpSettings, provider: "oauth.OAuthProvider | None" = None, **server_options: Any
+) -> Starlette:
     """The ASGI app for http mode: stateless streamable HTTP at /mcp (JSON responses, no
-    sessions) and an unauthenticated GET /healthz. server_options go to MCPServer: auth
-    plugs in here (auth=AuthSettings(...) with auth_server_provider or token_verifier), and
-    the SDK then serves its OAuth routes and guards /mcp, leaving /healthz open."""
+    sessions) and an unauthenticated GET /healthz. With an OAuth provider, the SDK serves the
+    OAuth routes (metadata, /authorize, /token, /register, /revoke) and requires a valid access
+    token on /mcp; the provider's consent page is /consent. Without one, /mcp is open (dev
+    only, see main). server_options go to MCPServer."""
+    if provider:
+        server_options = {**provider.server_options(), **server_options}
     server = build_server(api, **server_options)
     server.middleware.append(log_tool_calls)
     server.custom_route("/healthz", methods=["GET"], include_in_schema=False)(healthz)
-    return server.streamable_http_app(
+    app = server.streamable_http_app(
         streamable_http_path="/mcp",
         stateless_http=True,
         json_response=True,
         transport_security=transport_security(settings),
         host=BIND_HOST,
     )
+    if provider:
+        provider.install(app)
+    return app
 
 
-def main(env=os.environ):
+def command_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="server.py",
+        description="Nexus MCP server. With no command, serves over NEXUS_MCP_TRANSPORT (stdio or http).",
+    )
+    commands = parser.add_subparsers(dest="command", metavar="command")
+    commands.add_parser("hash-passphrase", help="prompt for a new owner passphrase and print its hash")
+    register = commands.add_parser(
+        "register-client", help="register an OAuth client by hand and print its id and secret"
+    )
+    register.add_argument("--name", default="Claude", help="shown on the consent page (default: Claude)")
+    register.add_argument(
+        "--redirect-uri",
+        action="append",
+        dest="redirect_uris",
+        metavar="URI",
+        help="repeatable; default: Claude's OAuth callback URLs",
+    )
+    register.add_argument(
+        "--auth-method",
+        choices=["client_secret_post", "client_secret_basic", "none"],
+        default="client_secret_post",
+        help="how it authenticates at /token; none = a public client (PKCE only, no secret)",
+    )
+    commands.add_parser("revoke-all", help="revoke every access and refresh token")
+    return parser
+
+
+def run_command(args: argparse.Namespace, env) -> None:
+    import oauth
+
+    if args.command == "hash-passphrase":
+        oauth.hash_passphrase_command()
+        return
+    # Run by hand on the Pi, so NEXUS_MCP_DB may only be in tools/nexus-mcp/.env (what ./serve reads).
+    db_env = {**read_dotenv(Path(__file__).resolve().parent / ".env"), **env}
+    path = oauth.load_db_path(db_env)
+    if args.command == "revoke-all" and not path.exists():
+        raise SystemExit(f"No auth database at {path}: run this as the server's user, with its NEXUS_MCP_DB.")
+    store = oauth.Store(path)
+    try:
+        if args.command == "register-client":
+            oauth.register_client_command(store, args.name, args.redirect_uris, args.auth_method)
+        else:
+            oauth.revoke_all_command(store)
+    finally:
+        store.close()
+
+
+def main(env=os.environ, argv: list[str] | None = None):
+    args = command_parser().parse_args(argv or [])
+    if args.command:
+        run_command(args, env)
+        return
     transport = load_transport(env)
     api = NexusApi(*load_config(env))
     if transport == "stdio":
         build_server(api).run()
         return
     settings = HttpSettings.from_env(env)
-    if not settings.allow_unauthenticated:
-        raise SystemExit(
-            "http mode has no auth yet: refusing to serve the tools unauthenticated. "
-            "For local testing only, set NEXUS_MCP_ALLOW_UNAUTHENTICATED=1."
-        )
-    if settings.public_host:
-        raise SystemExit(
-            "NEXUS_MCP_ALLOW_UNAUTHENTICATED=1 is for local testing only: unset NEXUS_MCP_PUBLIC_HOST, "
-            "so the public Funnel name can't reach the unauthenticated tools."
-        )
+    if settings.allow_unauthenticated:
+        if settings.public_host:
+            raise SystemExit(
+                "NEXUS_MCP_ALLOW_UNAUTHENTICATED=1 is for local testing only: unset NEXUS_MCP_PUBLIC_HOST, "
+                "so the public Funnel name can't reach the unauthenticated tools."
+            )
+        provider = None
+    else:
+        import oauth
+
+        config = load_auth_config(env, settings)
+        provider = oauth.OAuthProvider(config, oauth.Store(config.db_path))
     import uvicorn
 
-    app = build_http_app(api, settings)
+    app = build_http_app(api, settings, provider)
     # Per-call logging is log_tool_calls' line. The SDK's INFO lines would add tool error
     # text and per-request session noise; its warnings (rejected Host/Origin) still show.
     logging.getLogger("mcp").setLevel(logging.WARNING)
+    if provider:
+        log.info("OAuth on: issuer %s, tokens for %s", provider.config.issuer, provider.config.resource)
+    else:
+        log.warning("NEXUS_MCP_ALLOW_UNAUTHENTICATED=1: /mcp is open to anything that can reach localhost")
     # No access log: it would add client addresses and paths to the tool/client/status line.
-    uvicorn.run(app, host=BIND_HOST, port=settings.port, access_log=False, log_level="info")
+    # No proxy headers: the consent page's lockout reads X-Forwarded-For itself (oauth.client_ip).
+    uvicorn.run(app, host=BIND_HOST, port=settings.port, access_log=False, log_level="info", proxy_headers=False)
 
 
 if __name__ == "__main__":
-    main()
+    main(argv=sys.argv[1:])
