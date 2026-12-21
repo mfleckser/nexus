@@ -150,7 +150,7 @@ export function createNexusClient(transport: Transport) {
 export type NexusClient = ReturnType<typeof createNexusClient>;
 
 export type FetchTransportOptions = {
-    // Backend origin, e.g. "https://nexus-pi.tailnet.ts.net" (no /api suffix).
+    // Backend origin, e.g. "https://nexus-pi.tailnet.ts.net:8443" (no /api suffix).
     origin: string;
     token: string;
     client: NexusClientName;

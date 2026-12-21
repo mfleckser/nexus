@@ -122,8 +122,12 @@
     blueprint registered twice in `create_app`). Ordinary edits are last-write-wins by
     design (no `updated_at` preconditions); only recurring edits can 409.
   - Hosting: always-on backend on a Raspberry Pi — gunicorn (`backend/serve`, 1 worker
-    × 8 threads, binds 127.0.0.1) behind `tailscale serve` HTTPS; systemd user unit in
+    × 8 threads, binds 127.0.0.1) behind `tailscale serve` HTTPS on port 8443,
+    tailnet-only (clients use `https://<pi>.<tailnet>.ts.net:8443`); systemd user unit in
     `backend/deploy/`. Steps in `README.md`. `backend/start` stays the dev server.
+    Only the MCP connector is public: `tools/nexus-mcp/serve` (127.0.0.1:5002, unit
+    `nexus-mcp.service`) behind Tailscale Funnel on port 443 of the same `.ts.net` name
+    (Claude only connects to connectors on 443). README lists every client API URL.
   - Auth: static bearer token. Every route except `/api/v1/health` needs
     `Authorization: Bearer <NEXUS_API_TOKEN>` (`app/auth.py`); desktop sends
     `MAIN_VITE_NEXUS_API_TOKEN`. Supabase RLS is on with no policies; backend uses the
@@ -141,9 +145,10 @@
     calls). Writes whitelist columns; input checks in `app/validation.py`, mirrored by
     DB NOT NULL / CHECK constraints (keep the two in step).
   - Client identity: clients send `X-Nexus-Client: desktop|mobile|agent` (desktop app,
-    mobile, MCP server); creates stamp it into `created_via` on tasks, events, projects,
-    features (missing/unknown → NULL, never a 400). Rows a recurring edit inserts
-    (overrides, split-off series) copy their master's.
+    mobile, MCP server — Claude Code and the Claude connector alike); creates stamp it
+    into `created_via` on tasks, events, projects, features (missing/unknown → NULL,
+    never a 400). Rows a recurring edit inserts (overrides, split-off series) copy their
+    master's.
   - Errors: every error is JSON `{"error": "<message>"}` (`app/errors.py`) — 400 bad
     input, 404 missing id, 409 row changed under a recurring edit (`Conflict`), 500
     otherwise. Success bodies are bare JSON.
@@ -157,14 +162,24 @@
   - Config: `backend/.env` (`SUPABASE_URL`, `SUPABASE_KEY`, `NEXUS_API_TOKEN`,
     optional `NEXUS_TRUSTED_HOSTS`, `NEXUS_PORT`; see `.env.example`). `NEXUS_DEBUG=1`
     enables debugger + reloader.
-  - Agent tools: stdio MCP server `tools/nexus-mcp/server.py` (registered in `.mcp.json`)
-    exposes projects / features / tasks / events to Claude Code as a normal API client (same
-    backend + token as `frontend/.env`). No delete tools; feature notes are the agents'
-    decision/result log (`append_feature_notes`). `append_feature_notes`, `update_task` and
-    `update_event` return short acks (read back with `get_feature` / `get_task` /
-    `list_events`) to save agent tokens. `update_event` edits a recurring occurrence only
-    via the occurrence endpoint, with the caller's explicit scope (no default).
-    New endpoints agents need get a tool there.
+  - Agent tools: MCP server `tools/nexus-mcp/server.py` exposes projects / features /
+    tasks / events as a normal API client (`NEXUS_API_URL`/`_TOKEN`, else
+    `frontend/.env`). `NEXUS_MCP_TRANSPORT`: `stdio` (default; Claude Code via
+    `.mcp.json`, no auth) or `http` (Claude connector on claude.ai / mobile / Duet:
+    stateless streamable HTTP at `/mcp` + `/healthz`, Host/Origin checked against
+    `NEXUS_MCP_PUBLIC_HOST`; on the Pi it calls the API at `http://127.0.0.1:5001`).
+    http mode always runs OAuth (`oauth.py`, on the SDK's auth routes): one owner,
+    passphrase consent page (argon2id hash, lockout), PKCE S256, hashed tokens in SQLite
+    at `NEXUS_MCP_DB` outside the repo, audience `https://<host>/mcp`
+    (`NEXUS_MCP_PUBLIC_PORT`, default 443, adds `:<port>` otherwise). Logs only tool
+    name, client id and status; the API token and passphrase hash never leave the
+    process. `NEXUS_MCP_ALLOW_UNAUTHENTICATED=1` is local dev only (`serve` clears it).
+    Same tools in both modes, writes included. No delete tools; feature notes are the
+    agents' decision/result log (`append_feature_notes`). `append_feature_notes`,
+    `update_task` and `update_event` return short acks (read back with `get_feature` /
+    `get_task` / `list_events`) to save agent tokens. `update_event` edits a recurring
+    occurrence only via the occurrence endpoint, with the caller's explicit scope (no
+    default). New endpoints agents need get a tool there.
   - Agent workflow (`.claude/skills/`): the backlog is the app's "Nexus" project.
     `/add-task` writes a task spec (settles product questions with Mark), `/conductor`
     triages tasks and runs `/implement` per task unattended, then opens one PR per
@@ -174,7 +189,8 @@
   - Tests: backend `unittest` against an in-memory fake (`tests/fake_supabase.py`);
     frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
     `packages/shared/src` (root `npm test` runs all three); MCP tools `unittest`
-    against a fake API plus a live `smoke.py`. Setup and commands in `README.md`.
+    against a fake API plus a live `smoke.py` (stdio, or `--http` against a running
+    server). Setup and commands in `README.md`.
 
   ## Conventions
 

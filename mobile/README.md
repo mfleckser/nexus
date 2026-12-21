@@ -24,8 +24,9 @@ cp mobile/.env.example mobile/.env   # API URL + token, see below
 - `EXPO_PUBLIC_NEXUS_API_URL`: backend origin. Defaults to `http://127.0.0.1:5055`
   (`NEXUS_PORT=5055 backend/start`), which only the web preview or a simulator on
   this Mac can reach (the dev backend binds 127.0.0.1). On the phone, point it at the
-  Pi's tailscale HTTPS URL (`https://<pi-name>.<tailnet>.ts.net`) once that host is up;
-  the phone has to be on the tailnet.
+  Pi's tailscale HTTPS URL (`https://<pi-name>.<tailnet>.ts.net:8443`) once that host is
+  up; the phone has to be on the tailnet. Port 443 of that name is the Claude connector,
+  not the API.
 - `EXPO_PUBLIC_NEXUS_API_TOKEN`: the backend's `NEXUS_API_TOKEN`. It's compiled into
   the JS bundle, which is fine for a personal build; don't publish one.
 
