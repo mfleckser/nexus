@@ -169,7 +169,27 @@ class MetadataTest(OAuthCase):
         )
         self.assertNotIn(":443", res.headers["www-authenticate"])
         self.assertRefused("not-a-token")
+        for header in ("Bearer", "Bearer ", "Basic dXNlcjpwYXNz", "token-without-scheme"):
+            res = self.http.post("/mcp", headers={**MCP_HEADERS, "authorization": header}, json=LIST_TOOLS)
+            self.assertEqual(res.status_code, 401, header)
+        for method in ("GET", "DELETE"):  # the stream and session-end methods are behind the same check
+            res = self.http.request(method, "/mcp", headers=MCP_HEADERS)
+            self.assertEqual(res.status_code, 401, method)
+            self.assertIn("resource_metadata=", res.headers["www-authenticate"])
         self.assertEqual(self.http.get("/healthz").status_code, 200)  # stays open
+        self.assertEqual(self.api.calls, [])
+
+    def test_scope(self):
+        self.assertEqual(self.register(scope="nexus admin").json()["error"], "invalid_client_metadata")
+        client = self.client()
+        self.assertEqual(client["scope"], "nexus")
+        res = self.authorize(client, pkce()[1], scope="admin")
+        self.assertEqual(query(res.headers["location"])["error"], "invalid_scope")
+        # a token without the nexus scope (none is issued; say, a stray row) can't call tools
+        self.store.add_tokens([("scopeless", "access", client["client_id"], "f1", [], RESOURCE, self.now + 3600)])
+        res = self.mcp("scopeless")
+        self.assertEqual(res.status_code, 403)
+        self.assertIn('error="insufficient_scope"', res.headers["www-authenticate"])
         self.assertEqual(self.api.calls, [])
 
 
@@ -347,6 +367,21 @@ class CodeFlowTest(OAuthCase):
         tokens = asyncio.run(race())
         self.assertRefused(tokens.access_token)
 
+    def test_redirect_uri_must_be_registered_and_match_at_the_token_endpoint(self):
+        first, second = "http://localhost:6274/oauth/callback", "http://localhost:6274/oauth/callback/debug"
+        client = self.client(redirect_uris=[first, second])
+        _, challenge = pkce()
+        stray = self.authorize(client, challenge, redirect_uri="http://localhost:6274/elsewhere")
+        self.assertEqual(stray.status_code, 400)  # an error page, not a redirect to an unregistered URI
+        self.assertNotIn("location", stray.headers)
+
+        verifier, challenge = pkce()
+        code = self.code(client, challenge)  # authorized with the first URI
+        res = self.token(client, grant_type="authorization_code", code=code, code_verifier=verifier,
+                         redirect_uri=second)  # fmt: skip
+        self.assertEqual((res.status_code, res.json()["error"]), (400, "invalid_request"))
+        self.assertEqual(self.exchange(client, code, verifier).status_code, 200)
+
     def test_code_belongs_to_its_client(self):
         client, other = self.client(), self.client()
         verifier, challenge = pkce()
@@ -367,6 +402,11 @@ class CodeFlowTest(OAuthCase):
         self.assertRefused("foreign")
         self.store.add_tokens([("ours", "access", client["client_id"], "f2", ["nexus"], RESOURCE, self.now + 3600)])
         self.assertWorks("ours")
+        # and a refresh token bound to another resource can't be swapped for one of ours
+        self.store.add_tokens([("foreign-refresh", "refresh", client["client_id"], "f3", ["nexus"],
+                                "http://localhost:5002/mcp", self.now + 3600)])  # fmt: skip
+        res = self.refresh(client, "foreign-refresh")
+        self.assertEqual((res.status_code, res.json()["error"]), (400, "invalid_grant"))
 
 
 class TokenLifecycleTest(OAuthCase):
@@ -494,13 +534,18 @@ class TokenLifecycleTest(OAuthCase):
         self.assertEqual(res.status_code, 400)
 
     def test_revoke_all_command(self):
-        _, first = self.sign_in()
+        """Run as the CLI is on the Pi: its own process (here, its own DB connection) beside the
+        running server, which sees the change on the next request."""
+        client, first = self.sign_in()
         _, second = self.sign_in()
         out = io.StringIO()
-        oauth.revoke_all_command(self.store, out=out)
+        with mock.patch("sys.stdout", out), mock.patch("sys.stderr", io.StringIO()):
+            main({"NEXUS_MCP_DB": str(self.config.db_path)}, ["revoke-all"])
         self.assertIn("Revoked 4 live token(s)", out.getvalue())
         for tokens in (first, second):
             self.assertRefused(tokens["access_token"])
+            self.assertEqual(self.refresh(client, tokens["refresh_token"]).status_code, 400)
+        self.assertWorks(self.sign_in(client)[1]["access_token"])  # signing in again works
 
 
 class ConsentTest(OAuthCase):
@@ -593,6 +638,28 @@ class ConsentTest(OAuthCase):
         self.assertEqual(self.consent(self.start(client, pkce()[1]), ip="192.0.2.10").status_code, 429)
         self.now += 61
         self.assertEqual(self.consent(self.start(client, pkce()[1]), ip="192.0.2.10").status_code, 303)
+
+    def test_forwarded_for_from_a_direct_peer_cant_dodge_the_ip_lock(self):
+        """X-Forwarded-For counts only from loopback (Funnel): a caller reaching the port directly
+        can't spread guesses over made-up addresses."""
+        client = self.client()
+        nonces = [self.start(client, pkce()[1])]
+
+        def guess(n, passphrase="guess"):  # self.http's peer is "testclient", not loopback
+            data = {"request": nonces[-1], "passphrase": passphrase, "action": "allow"}
+            return self.http.post("/consent", data=data, headers={"x-forwarded-for": f"203.0.113.{n}"})
+
+        for n in range(4):
+            self.assertEqual(guess(n).status_code, 401)
+        self.assertEqual(self.consent(self.start(client, pkce()[1]), ip="192.0.2.10").status_code, 303)  # resets global
+        self.assertEqual(guess(4).status_code, 401)  # the peer's 5th, under yet another address
+        self.assertEqual(guess(5, PASSPHRASE).status_code, 429)
+        self.assertEqual(self.consent(self.start(client, pkce()[1]), ip="192.0.2.10").status_code, 303)
+
+        self.now += 15 * 60 + 1  # the lock lifts, and the count starts over
+        nonces.append(self.start(client, pkce()[1]))
+        self.assertEqual(guess(6).status_code, 401)
+        self.assertEqual(guess(7, PASSPHRASE).status_code, 303)
 
     def test_failures_older_than_the_window_are_forgotten(self):
         client = self.client()
