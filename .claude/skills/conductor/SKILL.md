@@ -21,6 +21,9 @@ whole backlog.
 - **Mark is not in the loop.** Answer product questions yourself. Block a task only
   when it truly needs him (see Triage). Never wait on him, and never call
   `AskUserQuestion`.
+- **Hand over green PRs.** Mark's review is for product and high-level technical
+  decisions, never for whether the code works. A PR is finished when its GitHub
+  checks are green (see Checks).
 - **Only Mark reviews and merges.** Never merge, approve, or close a PR, and never
   push to `main`.
 - **Keep your context slim.** Keep only the task list, the file map (Triage step
@@ -145,13 +148,16 @@ is then part of the task text.
        - Then update the original task's `comments through` to the time of the
          newest comment you handled.
      - **Restack if needed.** If its base PR was merged, rebase onto `origin/main`
-       (`git rebase --onto origin/main origin/<old-base> <branch>`), push with
-       `--force-with-lease`, and run `gh pr edit <n> --base main`. Do restacks in
-       slot 1 before any lane starts, and detach it afterwards. If it's
-       `CONFLICTING`, rebase onto its base. Only rewrite branches you created, and
-       only when every commit on them came from `/implement`. If anything else is on
-       the branch, or the rebase conflicts, abort and block the branch's tasks with
-       the reason.
+       (`git rebase --onto origin/main origin/<old-base> <branch>`), run
+       `gh pr edit <n> --base main`, then push with `--force-with-lease` (in that
+       order, so the checks run against `main`). Do restacks in slot 1 before any
+       lane starts, and detach it afterwards. If it's `CONFLICTING`, rebase onto its
+       base. Only rewrite branches you created, and only when every commit on them
+       came from `/implement`. If anything else is on the branch, or the rebase
+       conflicts, abort and block the branch's tasks with the reason.
+     - **Checks.** Read them (`gh pr checks <n>`) and handle the outcome as in
+       Checks. If it needs a fix round, the PR becomes a review-fix group on its
+       branch; the group's work is that fix round, not its finished tasks.
      - The original task stays `active`, waiting on Mark, unless its marker has
        `remaining:`. Then it's workable: it joins the work set as a review-fix
        group on its PR's branch.
@@ -181,9 +187,9 @@ is then part of the task text.
      cutoff. Then oldest first.
    - **Stacking:** a group that depends on another group's unmerged branch is
      stacked on it.
-   - **Review fixes:** tasks filed from PR comments, and tasks with a `remaining:`
-     marker, form a group on their PR's existing branch. These groups go first, so
-     the PRs can be merged sooner.
+   - **Review fixes:** tasks filed from PR comments, tasks with a `remaining:`
+     marker, and fix rounds for red PRs form a group on their PR's existing branch.
+     These groups go first, so the PRs can be merged sooner.
    - **Waiting:** a task that depends on a blocked task stays `todo`.
 6. **Map the files.** Spawn one `general-purpose` agent (`sonnet`, `medium`) for the
    whole workable set. Give it each task's title and description and have it read
@@ -236,8 +242,8 @@ pick one and file a task to make the other match.
 - **Wrap up near the limit**, judging from the limit warnings you see (there's no
   fixed threshold), or when Mark asks. `SendMessage` each running `/implement`
   agent: stop at a clean point, commit and push working code, leave the worktree
-  clean, and return `partial` with a precise **Remaining** list. Start no new tasks
-  or groups. Handle those `partial` results as below, but skip the once-more spawn
+  clean, and return `partial` with a precise **Remaining** list. Start no new tasks,
+  groups or fix rounds. Handle those `partial` results as below, but skip the once-more spawn
   (that's new work): write the `remaining:` suffix right away.
 - If you're cut off yourself, the markers let the next run resume.
 
@@ -277,12 +283,18 @@ Within a lane, groups run in order in the lane's slot. For each group:
 
    Ignore everything but the summary block. For a `done` or `partial` result,
    confirm the reported commit is on `origin/<branch>` (`git fetch` and
-   `git branch -r --contains <hash>`). If it isn't, treat the result as `blocked`.
+   `git branch -r --contains <hash>`). If it isn't, treat the result as `blocked`
+   (a review-only run or fix round that had nothing to change may report "none").
    Also check its **PR section** file exists (`test -f`), without reading it; if it
    doesn't, note that this task's section gets written from the summary block.
    Handle each result:
-   - **`done`**: keep it for the PR description. If its marker has `remaining:`,
-     drop the suffix.
+   - **`done`**: check its **Review** line. If a tier M/L task has no completed
+     review (subagent or manual fallback), spawn once more on the same branch with
+     the same title and the description "Review only: already built on this branch.
+     Run step 5 on it and fix what holds up.", then the original description. If
+     there's still none, handle it as a second `partial`, with the review as its
+     Remaining. Otherwise keep it for the PR description and drop any `remaining:`
+     suffix.
    - **`needs-decision`**: answer each question yourself. Use its recommendation
      unless the request, `CLAUDE.md` or the pursuit doc point another way. Spawn
      again with the answers in `decisions:`. If a question falls under the blocking
@@ -320,9 +332,10 @@ Within a lane, groups run in order in the lane's slot. For each group:
    (see PR description).
    - If the branch already has an open PR (review fixes, a resumed remainder),
      don't rewrite its description. Reply to the comments instead (see Replying to
-     review comments). Edit it (below) only to keep remainders current: add a new
-     `remaining:` text under Follow-ups, or once a remainder is `done`, drop it
-     there and update that task's section from its PR section file.
+     review comments). Edit it (below) only to keep the check results (see Checks)
+     and remainders current: add a new `remaining:` text under Follow-ups, or once a
+     remainder is `done`, drop it there and update that task's section from its PR
+     section file.
    - Otherwise, open the PR:
    `gh pr create --base <main or parent branch> --head <branch> --title "<what the group does>" --body-file <file>`.
    - If it's stacked, link it: `gh stack link <parent PR> <this PR> --open`. If
@@ -335,6 +348,57 @@ Within a lane, groups run in order in the lane's slot. For each group:
      tasks stay `active`; Triage step 3 closes them once Mark merges, or resumes a
      `remaining:` one.
    - Never use `gh pr merge` or `gh stack merge`.
+5. **Checks.** Start waiting on the PR's checks (see Checks) and move on: the lane's
+   next group, or the next lane, doesn't wait for them.
+
+### Checks
+
+After opening a PR, and after the last of a set of pushes to a branch that has one,
+run this as a background command. Handle its outcome like any other result, unless
+the branch has been pushed again since: then ignore it and wait on the newer push.
+
+```sh
+n=<PR> sha=<full hash of the pushed commit> i=0
+until [ "$(gh pr view $n --json headRefOid -q .headRefOid)" = "$sha" ] && gh pr checks $n --json name >/dev/null 2>&1; do
+  i=$((i+1)); [ $i -gt 18 ] && { echo "no checks reported for $sha"; exit 1; }; sleep 10
+done
+for pass in 1 2; do sleep 15; gh pr checks $n --watch --interval 30 >/dev/null 2>&1; done  # twice: jobs can register late
+gh pr checks $n --json bucket,name,link -q '.[] | [.bucket,.name,.link] | @tsv'
+```
+
+**Where the work runs.** Rebases and fix rounds run in the lane's slot, ahead of its
+next task, but never while an agent is working there. If the lane has finished,
+queue them as a lane again: one slot, one at a time, parents first, detached after.
+
+- **Green:** every check is `pass` or `skipping`. `fail` and `cancel` are red. If any
+  is still `pending`, run the command again.
+- **No checks reported:** after a `git fetch`, look for a workflow on the PR's branch
+  and its base (`git ls-tree -r --name-only origin/<branch> .github/workflows`). On
+  neither: say in the PR that no checks ran. On either, it isn't green: the PR may
+  conflict with its base or predate the workflow, so rebase it onto its base (limits
+  as in Triage step 3); the push starts the checks. If there are still none, treat
+  it as red.
+- **Red:** if the parent PR fails the same check, fix only the parent; the child is
+  re-checked after it (Stacked PRs, below). Otherwise get a short excerpt per failing
+  check (the job id ends its link):
+  `gh run view --job <job id> --log-failed | cut -f3- | sed '/Post job cleanup/,$d' | tail -n 40`
+  - **Looks unrelated to the diff** (network, runner, cancelled): re-run once with
+    `gh run rerun <run id> --failed` and wait again. A test that passes only on the
+    re-run is flaky: file a task for it.
+  - **Anything else, or red again:** a fix round. Spawn `/implement` as in step 2
+    with the PR's `branch=` and `base=`, the title "Fix failing checks on #<n>", and
+    each failing check's name, run URL and excerpt as the description. The PR's tasks
+    stay `active` whatever it returns. Then wait on the checks again.
+  - **Still red after two fix rounds in this run**, or no commit can fix it (billing,
+    an outage): leave the PR open, start its description with
+    `> **Checks are red:** <check>: <why> (<run URL>)`, and list it in the final
+    report. Remove that line once it's green.
+- **Stacked PRs:** a push to a parent doesn't re-run its children's checks. After
+  one, rebase each branch stacked on it, in order
+  (`git rebase --onto origin/<parent> <parent's tip before the push> <child>`, push
+  with `--force-with-lease`, limits as in Triage step 3), and wait on their checks.
+- Once settled, update the result in the PR's Check it section (step 4), with any
+  test a fix round changed because the test itself was wrong.
 
 ### Filing tasks
 
@@ -412,6 +476,8 @@ You write only the intro, Check it, Before merging and Follow-ups:
 
 ## Check it
 <where to look in the app to see each change; tests/lint/UI checks run and results>
+GitHub checks: <running | green | red: <check> | none ran: no workflow on this branch or its base>
+<"Reviewed by hand: <why>" for each task whose Review line says manual fallback, or omit>
 
 ## Before merging
 <migrations (flag any that change existing data), Pi deploy, env changes — or "Nothing">
@@ -424,15 +490,16 @@ End it with the PR attribution line from your current instructions.
 
 ## 4. Finish
 
-Stop when every lane has finished and nothing workable is left in the work set:
-every task is waiting in a PR, blocked, or waiting on a blocked dependency. Check
-every slot is clean and detached. Consider whether the run surfaced workflow
-feedback (see Improve the workflow) and add it to the batch. Then flush the filing
-batch (Filing tasks) and report:
+Stop when every lane has finished, every PR's checks have settled (see Checks), and
+nothing workable is left in the work set: every task is waiting in a PR, blocked, or
+waiting on a blocked dependency. Check every slot is clean and detached. Consider
+whether the run surfaced workflow feedback (see Improve the workflow) and add it to
+the batch. Then flush the filing batch (Filing tasks) and report:
 
 ```
 ## Conductor run — <arguments or "whole backlog">
 PRs: <#N title (stacked on #M) — tasks: …> per line, or "none"
+Not green: <#N: failing check and why, run URL; or checks still running, or none ran> per line, or "none"
 Shared lanes: <groups in one lane and why (migrations / overlap on <area>)> per line, or "none"
 Completed (merged since last run): <tasks — or "none">
 Cancelled (PR closed unmerged): <tasks; migrations left live — or "none">
