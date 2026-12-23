@@ -1,0 +1,87 @@
+.agenda-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 14px;
+    background: var(--bg-surface);
+    border-bottom: 0.5px solid var(--border-subtle);
+}
+
+.agenda-row-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+/* At most two lines, then an ellipsis. */
+.agenda-row-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+    font-size: 16px;
+}
+
+.agenda-row-title.done {
+    color: var(--text-muted);
+    text-decoration: line-through;
+}
+
+.agenda-row-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.agenda-blocked {
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--warning-muted);
+    color: var(--status-warning);
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.agenda-check {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border: 1.5px solid var(--pillar-task);
+    border-radius: var(--radius-pill);
+    color: var(--bg-app);
+    font-size: 13px;
+    font-weight: 700;
+}
+
+/* Larger tap target than the visible circle. */
+.agenda-check::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+}
+
+.agenda-check[aria-checked="true"] {
+    background: var(--pillar-task);
+}
+
+.agenda-check:disabled {
+    opacity: 0.45;
+}
+
+.agenda-event-bar {
+    flex: none;
+    align-self: stretch;
+    width: 4px;
+    border-radius: var(--radius-sm);
+    background: var(--pillar-calendar);
+}

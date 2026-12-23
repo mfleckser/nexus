@@ -1,0 +1,18 @@
+.spinner {
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--border-strong);
+    border-top-color: var(--accent);
+    border-radius: var(--radius-pill);
+    animation: spinner-turn 0.8s linear infinite;
+}
+
+.spinner.paused {
+    animation-play-state: paused;
+}
+
+@keyframes spinner-turn {
+    to {
+        transform: rotate(360deg);
+    }
+}

@@ -1,0 +1,47 @@
+.connection-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 12px 4px;
+    padding: 12px;
+    border: 1px solid var(--status-warning);
+    border-radius: var(--radius-md);
+    background: var(--warning-muted);
+}
+
+.connection-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow-wrap: anywhere;
+}
+
+.connection-title {
+    color: var(--status-warning);
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.connection-detail {
+    color: var(--text-secondary);
+    font-size: 13px;
+}
+
+.connection-retry {
+    position: relative;
+    padding: 6px 12px;
+    border: 1px solid var(--status-warning);
+    border-radius: var(--radius-pill);
+    color: var(--status-warning);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+/* Larger tap target than the visible pill. */
+.connection-retry::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+}

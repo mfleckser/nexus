@@ -1,0 +1,40 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+}
+
+html,
+body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    background: var(--bg-app);
+}
+
+/* Behave like an app, not a page: no text selection, long-press menu, tap flash
+   or double-tap zoom. */
+body {
+    color: var(--text-primary);
+    font-family: var(--font-ui);
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+}
+
+input {
+    -webkit-user-select: text;
+    user-select: text;
+}
+
+button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    touch-action: manipulation;
+}

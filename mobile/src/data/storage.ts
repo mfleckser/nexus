@@ -1,11 +1,10 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import { parseSnapshot, serializeSnapshot, type Snapshot } from "../lib/snapshot";
 
 const KEY = "nexus.snapshot";
 
-export async function loadSnapshot(): Promise<Snapshot | null> {
+export function loadSnapshot(): Snapshot | null {
     try {
-        return parseSnapshot(await AsyncStorage.getItem(KEY));
+        return parseSnapshot(localStorage.getItem(KEY));
     } catch {
         return null;
     }
@@ -13,5 +12,9 @@ export async function loadSnapshot(): Promise<Snapshot | null> {
 
 // Best effort: a failed save only costs the offline copy.
 export function saveSnapshot(snapshot: Snapshot): void {
-    AsyncStorage.setItem(KEY, serializeSnapshot(snapshot)).catch(() => {});
+    try {
+        localStorage.setItem(KEY, serializeSnapshot(snapshot));
+    } catch {
+        // Storage full or blocked.
+    }
 }

@@ -1,6 +1,5 @@
 import { ApiError, type EventCreate, type Task as ApiTask, type TaskCreate } from "@nexus/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AppState } from "react-native";
 import { api } from "../api";
 import { agendaWindow } from "../lib/agenda";
 import { SNAPSHOT_VERSION, type Snapshot } from "../lib/snapshot";
@@ -19,7 +18,7 @@ const isUnreachable = (err: unknown): boolean => err instanceof ApiError && err.
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export function useAgendaData() {
-    const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
+    const [snapshot, setSnapshot] = useState<Snapshot | null>(loadSnapshot);
     const [connection, setConnection] = useState<Connection>("loading");
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
@@ -85,22 +84,15 @@ export function useAgendaData() {
     }, []);
 
     useEffect(() => {
-        let cancelled = false;
-        loadSnapshot().then((stored) => {
-            // A fetch that already landed is newer than the stored copy.
-            if (!cancelled && stored) setSnapshot((current) => current ?? stored);
-        });
+        const refreshIfVisible = () => {
+            if (document.visibilityState === "visible") refresh();
+        };
         refresh();
-        const timer = setInterval(() => {
-            if (AppState.currentState === "active") refresh();
-        }, POLL_MS);
-        const sub = AppState.addEventListener("change", (state) => {
-            if (state === "active") refresh();
-        });
+        const timer = setInterval(refreshIfVisible, POLL_MS);
+        document.addEventListener("visibilitychange", refreshIfVisible);
         return () => {
-            cancelled = true;
             clearInterval(timer);
-            sub.remove();
+            document.removeEventListener("visibilitychange", refreshIfVisible);
         };
     }, [refresh]);
 
