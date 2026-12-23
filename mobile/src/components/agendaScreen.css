@@ -1,0 +1,109 @@
+.agenda-screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: var(--safe-top);
+    background: var(--bg-app);
+}
+
+.agenda-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 12px 16px 8px;
+}
+
+.agenda-header h1 {
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.agenda-date {
+    color: var(--text-secondary);
+    font-size: 15px;
+}
+
+.agenda-placeholder {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.agenda-section-header {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    padding: 20px 16px 6px;
+}
+
+.agenda-section-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.agenda-section-title.danger {
+    color: var(--status-danger);
+}
+
+.agenda-section-subtitle,
+.agenda-section-count {
+    color: var(--text-muted);
+    font-size: 13px;
+}
+
+.agenda-section-count {
+    margin-left: auto;
+}
+
+.agenda-empty {
+    padding: 12px 16px;
+    background: var(--bg-surface);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+/* Lets the last rows scroll clear of the add button. */
+.agenda-end {
+    height: calc(var(--safe-bottom) + 96px);
+}
+
+.agenda-toast {
+    position: absolute;
+    right: 16px;
+    bottom: calc(var(--safe-bottom) + 88px);
+    left: 16px;
+}
+
+.agenda-toast button {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid var(--status-danger);
+    border-radius: var(--radius-md);
+    background: var(--bg-elevated);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+}
+
+.agenda-fab {
+    position: absolute;
+    right: 20px;
+    bottom: calc(var(--safe-bottom) + 20px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: var(--radius-pill);
+    background: var(--accent);
+    box-shadow: var(--shadow-fab);
+    color: var(--text-on-accent);
+    font-size: 30px;
+    line-height: 32px;
+}
+
+.agenda-fab:disabled {
+    background: var(--bg-active);
+}

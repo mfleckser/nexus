@@ -1,18 +1,17 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { API_ORIGIN } from "../api";
 import { useAgendaData } from "../data/useAgendaData";
 import useNow from "../hooks/useNow";
 import { buildAgenda, type AgendaItem, type AgendaSection } from "../lib/agenda";
 import { formatShortDate } from "../lib/format";
-import { colors, radius } from "../theme";
 import { EventRow, TaskRow } from "./AgendaRows";
 import ConnectionBanner from "./ConnectionBanner";
+import PullToRefresh from "./PullToRefresh";
 import QuickAddSheet from "./QuickAddSheet";
+import "./agendaScreen.css";
+import "./spinner.css";
 
 export default function AgendaScreen() {
-    const insets = useSafeAreaInsets();
     const now = useNow();
     const data = useAgendaData();
     const [openSections, setOpenSections] = useState<ReadonlySet<string>>(new Set());
@@ -22,12 +21,6 @@ export default function AgendaScreen() {
         () => buildAgenda(data.tasks, data.events, now, data.hiddenProjectIds),
         [data.tasks, data.events, now, data.hiddenProjectIds],
     );
-    // Collapsed sections keep their header but list no rows.
-    const sections = agenda.map((section) => ({
-        section,
-        data: section.collapsible && !openSections.has(section.key) ? [] : section.items,
-    }));
-
     const toggleSection = (key: string) =>
         setOpenSections((prev) => {
             const next = new Set(prev);
@@ -37,9 +30,10 @@ export default function AgendaScreen() {
 
     const renderItem = (item: AgendaItem, section: AgendaSection) =>
         item.kind === "event" ? (
-            <EventRow event={item.event} day={section.day ?? now} />
+            <EventRow key={item.key} event={item.event} day={section.day ?? now} />
         ) : (
             <TaskRow
+                key={item.key}
                 task={item.task}
                 showDate={section.day === null}
                 canWrite={data.canWrite}
@@ -48,11 +42,11 @@ export default function AgendaScreen() {
         );
 
     return (
-        <View style={[styles.screen, { paddingTop: insets.top }]}>
-            <View style={styles.header}>
-                <Text style={styles.heading}>Agenda</Text>
-                <Text style={styles.date}>{formatShortDate(now)}</Text>
-            </View>
+        <div className="agenda-screen">
+            <header className="agenda-header">
+                <h1>Agenda</h1>
+                <span className="agenda-date">{formatShortDate(now)}</span>
+            </header>
             <ConnectionBanner
                 connection={data.connection}
                 hasData={data.hasData}
@@ -62,151 +56,84 @@ export default function AgendaScreen() {
                 onRetry={data.refresh}
             />
             {!data.hasData ? (
-                <View style={styles.placeholder}>
-                    {data.connection === "loading" && <ActivityIndicator color={colors.accent} />}
-                </View>
+                <div className="agenda-placeholder">
+                    {data.connection === "loading" && <div className="spinner" role="progressbar" />}
+                </div>
             ) : (
-                <SectionList
-                    sections={sections}
-                    keyExtractor={(item) => item.key}
-                    renderItem={({ item, section }) => renderItem(item, section.section)}
-                    renderSectionHeader={({ section: { section } }) => (
-                        <SectionHeader
-                            section={section}
-                            open={openSections.has(section.key)}
-                            onToggle={() => toggleSection(section.key)}
-                        />
-                    )}
-                    renderSectionFooter={({ section: { section } }) =>
-                        section.key === "day:0" && section.items.length === 0 ? (
-                            <Text style={styles.empty}>Nothing scheduled</Text>
-                        ) : null
-                    }
-                    stickySectionHeadersEnabled={false}
-                    contentContainerStyle={{ paddingBottom: insets.bottom + 96 }}
-                    refreshControl={
-                        <RefreshControl
-                            refreshing={data.refreshing}
-                            onRefresh={data.pullToRefresh}
-                            tintColor={colors.textSecondary}
-                        />
-                    }
-                />
+                <PullToRefresh refreshing={data.refreshing} onRefresh={data.pullToRefresh}>
+                    {agenda.map((section) => {
+                        const open = openSections.has(section.key);
+                        return (
+                            <section key={section.key}>
+                                <SectionHeader
+                                    section={section}
+                                    open={open}
+                                    onToggle={() => toggleSection(section.key)}
+                                />
+                                {/* Collapsed sections keep their header but list no rows. */}
+                                {(!section.collapsible || open) &&
+                                    section.items.map((item) => renderItem(item, section))}
+                                {section.key === "day:0" && section.items.length === 0 && (
+                                    <p className="agenda-empty">Nothing scheduled</p>
+                                )}
+                            </section>
+                        );
+                    })}
+                    <div className="agenda-end" />
+                </PullToRefresh>
             )}
             {data.error && (
-                <Pressable
-                    style={[styles.toast, { bottom: insets.bottom + 88 }]}
-                    onPress={data.dismissError}
-                    accessibilityRole="alert"
-                >
-                    <Text style={styles.toastText}>{data.error}</Text>
-                </Pressable>
+                <div className="agenda-toast" role="alert">
+                    <button type="button" onClick={data.dismissError}>
+                        {data.error}
+                    </button>
+                </div>
             )}
-            <Pressable
-                style={[styles.fab, { bottom: insets.bottom + 20 }, !data.canWrite && styles.fabDisabled]}
-                onPress={() => setAdding(true)}
+            <button
+                type="button"
+                className="agenda-fab"
+                onClick={() => setAdding(true)}
                 disabled={!data.canWrite}
-                accessibilityRole="button"
-                accessibilityLabel="Quick add"
-                accessibilityState={{ disabled: !data.canWrite }}
+                aria-label="Quick add"
             >
-                <Text style={styles.fabText}>+</Text>
-            </Pressable>
-            <QuickAddSheet
-                visible={adding}
-                canWrite={data.canWrite}
-                now={now}
-                onClose={() => setAdding(false)}
-                onAddTask={data.createTask}
-                onAddEvent={data.createEvent}
-            />
-        </View>
+                +
+            </button>
+            {/* Mounted only while open, so every open starts from a fresh form. */}
+            {adding && (
+                <QuickAddSheet
+                    canWrite={data.canWrite}
+                    now={now}
+                    onClose={() => setAdding(false)}
+                    onAddTask={data.createTask}
+                    onAddEvent={data.createEvent}
+                />
+            )}
+        </div>
     );
 }
 
 function SectionHeader({ section, open, onToggle }: { section: AgendaSection; open: boolean; onToggle: () => void }) {
-    const title = (
-        <View style={styles.sectionHeader}>
-            <Text style={[styles.sectionTitle, section.tone === "danger" && styles.sectionDanger]}>
+    const content = (
+        <>
+            <span className={section.tone === "danger" ? "agenda-section-title danger" : "agenda-section-title"}>
                 {section.collapsible ? `${open ? "▾" : "▸"} ${section.title}` : section.title}
-            </Text>
-            {section.subtitle && <Text style={styles.sectionSubtitle}>{section.subtitle}</Text>}
+            </span>
+            {section.subtitle && <span className="agenda-section-subtitle">{section.subtitle}</span>}
             {(section.collapsible || section.tone === "danger") && (
-                <Text style={styles.sectionCount}>{section.items.length}</Text>
+                <span className="agenda-section-count">{section.items.length}</span>
             )}
-        </View>
+        </>
     );
-    if (!section.collapsible) return title;
+    if (!section.collapsible) return <div className="agenda-section-header">{content}</div>;
     return (
-        <Pressable
-            onPress={onToggle}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: open }}
-            accessibilityLabel={`${section.title}, ${section.items.length} tasks`}
+        <button
+            type="button"
+            className="agenda-section-header"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-label={`${section.title}, ${section.items.length} tasks`}
         >
-            {title}
-        </Pressable>
+            {content}
+        </button>
     );
 }
-
-const styles = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.bgApp },
-    header: {
-        flexDirection: "row",
-        alignItems: "baseline",
-        justifyContent: "space-between",
-        paddingHorizontal: 16,
-        paddingTop: 12,
-        paddingBottom: 8,
-    },
-    heading: { color: colors.textPrimary, fontSize: 28, fontWeight: "700" },
-    date: { color: colors.textSecondary, fontSize: 15 },
-    placeholder: { flex: 1, alignItems: "center", justifyContent: "center" },
-    sectionHeader: {
-        flexDirection: "row",
-        alignItems: "baseline",
-        gap: 8,
-        paddingHorizontal: 16,
-        paddingTop: 20,
-        paddingBottom: 6,
-    },
-    sectionTitle: { color: colors.textPrimary, fontSize: 15, fontWeight: "600" },
-    sectionDanger: { color: colors.statusDanger },
-    sectionSubtitle: { color: colors.textMuted, fontSize: 13 },
-    sectionCount: { marginLeft: "auto", color: colors.textMuted, fontSize: 13 },
-    empty: {
-        color: colors.textMuted,
-        fontSize: 14,
-        paddingVertical: 12,
-        paddingHorizontal: 16,
-        backgroundColor: colors.bgSurface,
-    },
-    toast: {
-        position: "absolute",
-        left: 16,
-        right: 16,
-        padding: 12,
-        borderRadius: radius.md,
-        backgroundColor: colors.bgElevated,
-        borderWidth: 1,
-        borderColor: colors.statusDanger,
-    },
-    toastText: { color: colors.textPrimary, fontSize: 14 },
-    fab: {
-        position: "absolute",
-        right: 20,
-        width: 56,
-        height: 56,
-        borderRadius: radius.pill,
-        backgroundColor: colors.accent,
-        alignItems: "center",
-        justifyContent: "center",
-        shadowColor: colors.shadow,
-        shadowOpacity: 0.5,
-        shadowRadius: 12,
-        shadowOffset: { width: 0, height: 4 },
-        elevation: 6,
-    },
-    fabDisabled: { backgroundColor: colors.bgActive },
-    fabText: { color: colors.textOnAccent, fontSize: 30, lineHeight: 32, fontWeight: "400" },
-});

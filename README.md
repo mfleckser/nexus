@@ -5,7 +5,7 @@ coach later). Electron + React frontend, Flask backend, Postgres on Supabase.
 
 The JS side is an npm workspaces monorepo: `frontend/` (desktop app), `packages/shared`
 (`@nexus/shared`: API types, typed client, logic shared by clients) and `mobile/` (the
-Expo phone app, see `mobile/README.md`). Install and run JS checks from the repo root.
+phone web app, see `mobile/README.md`). Install and run JS checks from the repo root.
 
 ## Setup
 
@@ -107,9 +107,9 @@ Every place a client's API URL lives. New value:
   (`cd frontend && npm run build`, or `build:mac` to repackage). electron-vite inlines
   `MAIN_VITE_*` into the main process at build time, so an app built earlier keeps the
   old URL until it's rebuilt and reinstalled; `npm run dev` picks it up on restart.
-- [ ] **Mobile app**: `EXPO_PUBLIC_NEXUS_API_URL` in `mobile/.env`, then restart
-  `npx expo start` (Metro inlines `EXPO_PUBLIC_*` into the bundle), or rebuild a
-  standalone build.
+- **Mobile app**: no change. It calls `/api` on its own address (port 8444), which
+  `tailscale serve` forwards to the backend; see `mobile/README.md`. Only its dev server
+  uses a URL: `VITE_NEXUS_API_URL` in `mobile/.env`, if you set it.
 - [ ] **Claude Code's MCP server** (stdio, on the Mac): `NEXUS_API_URL` if you set it,
   else it reads `MAIN_VITE_NEXUS_API_URL` from `frontend/.env`, so the desktop change
   covers it (the main checkout's `frontend/.env`: `.mcp.json` launches from there, and

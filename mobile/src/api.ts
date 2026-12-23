@@ -1,11 +1,11 @@
 import { createNexusClient, fetchTransport } from "@nexus/shared";
 
-// Backend origin and bearer token, inlined from mobile/.env at bundle time
-// (EXPO_PUBLIC_* vars; see .env.example). The default is a local dev backend,
-// which only a simulator or the web preview on this Mac can reach. A phone
-// needs EXPO_PUBLIC_NEXUS_API_URL set to the Pi's tailscale HTTPS URL.
-export const API_ORIGIN = process.env.EXPO_PUBLIC_NEXUS_API_URL || "http://127.0.0.1:5055";
-const API_TOKEN = process.env.EXPO_PUBLIC_NEXUS_API_TOKEN ?? "";
+// The backend is reached at /api on the origin serving this app: the backend
+// allows no cross-origin calls. `tailscale serve` on the Pi, or Vite's proxy in
+// dev, forwards it (see README.md).
+export const API_ORIGIN = window.location.origin;
+// Inlined from mobile/.env at build time (see .env.example).
+const API_TOKEN = import.meta.env.VITE_NEXUS_API_TOKEN ?? "";
 
 export const api = createNexusClient(
     fetchTransport({ origin: API_ORIGIN, token: API_TOKEN, client: "mobile", timeoutMs: 8000 }),

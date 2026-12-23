@@ -9,8 +9,9 @@
 
   - Frontend: Electron + React + Vite + TypeScript
   - JS monorepo (npm workspaces, one root `node_modules` + lockfile): `frontend/`
-    (desktop), `packages/shared` (`@nexus/shared`), `mobile/` (Expo phone app). One
-    React version across workspaces (Expo pins it; desktop `react`/`react-dom` match)
+    (desktop), `packages/shared` (`@nexus/shared`), `mobile/` (phone web app,
+    React + Vite). One React version across workspaces (keep the `react`/`react-dom`
+    pins in `frontend/` and `mobile/` equal)
   - Backend: Python + Flask + Supabase client (PostgREST) — no ORM; schema lives in
     raw SQL migrations under `backend/supabase/migrations`, applied via the Supabase CLI
   - DB: Postgres on Supabase (separate project from Git Gains)
@@ -135,12 +136,16 @@
   - Frontend data: one React context provider per entity (`useEvents`, `useTasks`,
     `useProjects`) with optimistic updates that roll back on failure, `useNow` polling
     plus refetch on window focus. Failures surface via `useReportError()` toasts.
-  - Mobile (`mobile/`, Expo): one agenda screen fed by `useAgendaData` (tasks, an
-    8-day event window, hidden-project ids) through `fetchTransport` with client
-    `mobile`; URL/token from `EXPO_PUBLIC_NEXUS_API_URL` / `_TOKEN` in `mobile/.env`.
-    Each fetch is stored (AsyncStorage) as the offline copy; unreachable backend →
-    read-only "Offline" banner, writes blocked, never queued. Colors mirror
-    `theme.css` in `mobile/src/theme.ts`.
+  - Mobile (`mobile/`, React + Vite, installed from Safari to the iPhone home screen):
+    one agenda screen fed by `useAgendaData` (tasks, an 8-day event window,
+    hidden-project ids) through `fetchTransport` with client `mobile`. It calls `/api` on
+    its own origin (the backend sends no CORS headers): `tailscale serve` on port 8444
+    serves `mobile/dist` and forwards `/api`, tailnet only; in dev Vite proxies to
+    `VITE_NEXUS_API_URL`. `VITE_NEXUS_API_TOKEN` (`mobile/.env`) is compiled into the
+    bundle. Each fetch is stored (localStorage) as the offline copy, and a service worker
+    (`vite-plugin-pwa`) caches the app's files, never API calls; unreachable backend →
+    read-only "Offline" banner, writes blocked, never queued. Plain CSS as in the
+    desktop app; `mobile/src/theme.css` mirrors the desktop `theme.css` tokens.
   - Backend layout: `app/api` blueprints (thin) → `app/services` (logic, Supabase
     calls). Writes whitelist columns; input checks in `app/validation.py`, mirrored by
     DB NOT NULL / CHECK constraints (keep the two in step).
