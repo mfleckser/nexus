@@ -9,8 +9,9 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --cache .",
-    "test": "echo 'No unit tests here: run the suite with npm run test:ui'",
-    "test:ui": "playwright test"
+    "test": "echo 'No unit tests here: run the suites with npm run test:ui and test:ui:mobile'",
+    "test:ui": "playwright test",
+    "test:ui:mobile": "playwright install chromium webkit --only-shell && playwright test -c playwright.mobile.config.ts"
   },
   "devDependencies": {
     "@nexus/shared": "*",

@@ -166,7 +166,8 @@ warnings fail it too. It also:
   can't be edited, renamed or deleted, since the live database won't run it again, and a
   new one must sort after it.
 
-"All checks" is green only when every job is. That's the pull request's run; a push's own
+"All checks" is green only when every job is, and fails if a job in the workflow isn't in its
+`needs` (`tools/ci/all_checks.py`). That's the pull request's run; a push's own
 run reports as "All checks (push)".
 
 ### UI suite
@@ -174,12 +175,15 @@ run reports as "All checks (push)".
 ```sh
 npm run test:ui                      # repo root: every UI test
 npm run test:ui -- -g "repeating"    # only tests whose name matches
+npm run test:ui:mobile               # the phone app's
 ```
 
 The UI suite (`tools/ui-suite`) builds the desktop app and runs its main flows in a hidden
 window, against an in-memory backend it starts and stops itself: it needs `backend/venv`
-and `npm ci`, but no `.env`, and never touches the live backend or database. When CI's
-"UI tests" job fails, its `ui-test-failures` artifact has screenshots and Playwright traces.
+and `npm ci`, but no `.env`, and never touches the live backend or database. The mobile suite
+does the same with the phone app, in phone-sized Chromium and WebKit browsers that its first
+run downloads. When CI's "UI tests" or "Mobile UI tests" job fails, its artifact has
+screenshots and Playwright traces.
 
 To drive the real desktop app from a script (hidden window, screenshots), use the helpers
 in `tools/ui-harness`; see its `README.md`.

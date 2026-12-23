@@ -1,6 +1,8 @@
 """The real Flask app on an in-memory FakeSupabase, for the UI suite (tools/ui-suite).
 
-Run: python tests/ui_server.py <port>
+Run: python tests/ui_server.py <port> [<folder>]
+
+With a folder, it also serves the files in it at /, as `tailscale serve` does for the phone app.
 
 It can't reach a real database: `app.extensions.supabase` is replaced before anything
 imports it, so no Supabase client is ever built, and backend/.env is never read.
@@ -41,6 +43,8 @@ extension.supabase = fake
 sys.modules[extension.__name__] = extension
 
 from flask import request  # noqa: E402
+from werkzeug.exceptions import BadGateway  # noqa: E402
+from werkzeug.middleware.shared_data import SharedDataMiddleware  # noqa: E402
 
 from app import create_app  # noqa: E402
 from app.extensions.cache import cache  # noqa: E402
@@ -52,6 +56,7 @@ class Fault:
 
     # "error": the database fails the request's writes, so the API answers 500.
     # "unreachable": the connection drops before the app sees the request.
+    # "bad_gateway": answers 502, as `tailscale serve` does while the backend is down.
     # "hold": the request waits, before the app sees it, until the faults are cleared.
     kind: str
     # Only requests on this table's routes; an occurrence of a series is an event. None: any.
@@ -62,7 +67,7 @@ class Fault:
     reads: bool = False
 
     def __post_init__(self):
-        if self.kind not in ("error", "unreachable", "hold") or self.table not in (None, *fake.tables):
+        if self.kind not in ("error", "unreachable", "bad_gateway", "hold") or self.table not in (None, *fake.tables):
             raise ValueError(f"unknown kind or table in {self}")
 
     def matches(self, method: str, path: str) -> bool:
@@ -93,6 +98,8 @@ class FaultyApp:
                 with suppress(OSError):  # the client may be gone
                     environ["werkzeug.socket"].shutdown(socket.SHUT_RDWR)
                 raise ConnectionResetError  # werkzeug's word for "no response"
+            if kind == "bad_gateway":
+                return BadGateway()(environ, start_response)
             fake.fail_on = "write" if kind == "error" else None
             try:
                 return self.app(environ, start_response)
@@ -115,8 +122,22 @@ class FaultyApp:
         self.turn.notify_all()
 
 
-def create_ui_app():
+def serve_files(app, folder: str):
+    """`app`, with the files in `folder` in front of it."""
+    files = SharedDataMiddleware(app, {"/": folder}, cache=False)
+
+    def serve(environ, start_response):
+        if environ["PATH_INFO"] == "/":
+            environ["PATH_INFO"] = "/index.html"
+        return files(environ, start_response)
+
+    return serve
+
+
+def create_ui_app(folder: str | None = None):
     app = create_app()
+    if folder:
+        app.wsgi_app = serve_files(app.wsgi_app, folder)
     app.wsgi_app = faulty = FaultyApp(app.wsgi_app)
 
     @app.post("/__test__/reset")
@@ -146,4 +167,5 @@ def create_ui_app():
 if __name__ == "__main__":
     logging.getLogger("werkzeug").setLevel(logging.WARNING)  # errors, not every request
     # Threaded for held requests; FaultyApp still runs them one at a time.
-    create_ui_app().run(host="127.0.0.1", port=int(sys.argv[1]), threaded=True, load_dotenv=False)
+    port, *folder = sys.argv[1:]
+    create_ui_app(*folder).run(host="127.0.0.1", port=int(port), threaded=True, load_dotenv=False)

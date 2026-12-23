@@ -23,6 +23,9 @@ export function weekDay(column: number, time = "00:00"): Date {
     return new Date(NOON.getFullYear(), NOON.getMonth(), NOON.getDate() - TODAY + column, hours, minutes);
 }
 
+/** "14:30" on the day `days` after today. */
+export const fromToday = (days: number, time = "00:00"): Date => weekDay(TODAY + days, time);
+
 /** The zone the app and the tests run in (playwright.config.ts sets it). */
 export const TIMEZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
