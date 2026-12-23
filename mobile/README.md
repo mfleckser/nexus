@@ -61,7 +61,7 @@ downloads the new version when it's opened and shows it the next time it launche
 
 Every successful fetch is saved on the phone (localStorage), and a service worker keeps
 the app's own files there, so it opens without a connection. When the backend can't be
-reached, the app shows that last copy under an "Offline" banner with its time and a Retry
+reached (or `tailscale serve` answers 502 for it), the app shows that last copy under an "Offline" banner with its time and a Retry
 button. While offline nothing can be changed: checkboxes and quick add are off, and writes
 are never queued. It refetches on pull-to-refresh, when the app comes to the foreground
 and every minute.
@@ -70,4 +70,6 @@ and every minute.
 
 `npm run typecheck && npm run lint && npm test` from the repo root covers this
 workspace too. `vitest` tests the pure helpers in `src/lib` (agenda building, labels,
-quick-add bodies, the stored snapshot).
+quick-add bodies, the stored snapshot). `npm run test:ui:mobile` runs the built app in
+phone-sized browsers against an in-memory backend: the agenda, quick add, offline and failed
+saves (`tools/ui-suite`).

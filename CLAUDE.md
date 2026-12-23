@@ -145,9 +145,10 @@
     serves `mobile/dist` and forwards `/api`, tailnet only; in dev Vite proxies to
     `VITE_NEXUS_API_URL`. `VITE_NEXUS_API_TOKEN` (`mobile/.env`) is compiled into the
     bundle. Each fetch is stored (localStorage) as the offline copy, and a service worker
-    (`vite-plugin-pwa`) caches the app's files, never API calls; unreachable backend →
-    read-only "Offline" banner, writes blocked, never queued. Plain CSS as in the
-    desktop app; `mobile/src/theme.css` mirrors the desktop `theme.css` tokens.
+    (`vite-plugin-pwa`) caches the app's files, never API calls; unreachable backend
+    (or a 502–504 from the proxy) → read-only "Offline" banner, writes blocked, never
+    queued. Plain CSS as in the desktop app; `mobile/src/theme.css` mirrors the desktop
+    `theme.css` tokens.
   - Backend layout: `app/api` blueprints (thin) → `app/services` (logic, Supabase
     calls). Writes whitelist columns; input checks in `app/validation.py`, mirrored by
     DB NOT NULL / CHECK constraints (keep the two in step).
@@ -209,8 +210,9 @@
     (`.github/workflows/ci.yml`) runs everything but `smoke.py`, plus lint, typecheck,
     Prettier, desktop and mobile builds, server boot checks, a secret scan and a check for
     newly added vulnerable dependencies, on every push and PR. A new check belongs there
-    too, in the `needs` of its `all-checks` job: "All checks" is the one result to look at.
-    Every npm workspace needs `typecheck`, `lint`, `format:check` and `test` scripts.
+    too, in the `needs` of its `all-checks` job (which fails if one is missing): "All checks"
+    is the one result to look at. Every npm workspace needs `typecheck`, `lint`,
+    `format:check` and `test` scripts.
   - UI suite (`tools/ui-suite`, Playwright Test, `npm run test:ui`): drives the built app
     through the main flows against the real Flask app on that same fake
     (`backend/tests/ui_server.py`, started per run on a free port; no `.env`, dummy token),
@@ -218,7 +220,9 @@
     fail, drop or hang (rollback, notices, autosave). In CI it's the "UI tests" job. A new
     user-facing flow gets a test there; how to in its `README.md`. `tests/boundary.spec.ts`
     pins the renderer's security boundary: a deliberate preload or navigation change
-    updates it too.
+    updates it too. The phone app has its own there (`mobile/`, `npm run test:ui:mobile`, CI
+    job "Mobile UI tests"): the built app in phone-sized Chromium and WebKit, including
+    offline and failed writes.
   - Python deps: edit `requirements.in`, never the generated `requirements.txt` (README).
 
   ## Conventions

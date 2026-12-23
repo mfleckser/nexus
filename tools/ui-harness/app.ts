@@ -11,6 +11,8 @@ import { checkBackend, type Backend } from "./backend.ts";
 
 const FRONTEND = resolve(import.meta.dirname, "../../frontend");
 const frontendRequire = createRequire(join(FRONTEND, "package.json"));
+const MOBILE = resolve(import.meta.dirname, "../../mobile");
+const mobileRequire = createRequire(join(MOBILE, "package.json"));
 
 /**
  * Builds the desktop app against `backend` and returns the built main script, for
@@ -23,22 +25,34 @@ export async function buildApp(backend: Backend): Promise<string> {
     // Inside frontend/ so the main script's imports resolve as in a normal build.
     const outDir = join(FRONTEND, "out/ui-harness", id);
     const cli = join(dirname(frontendRequire.resolve("electron-vite/package.json")), "bin/electron-vite.js");
+    await runBuild(FRONTEND, [cli, "build", "--outDir", outDir], {
+        MAIN_VITE_NEXUS_API_URL: url,
+        MAIN_VITE_NEXUS_API_TOKEN: token,
+    });
+    return join(outDir, "main/index.js");
+}
+
+/**
+ * Builds the phone app into `outDir` with `token` baked in; the normal build in `mobile/dist`
+ * is left alone. It calls /api on whatever origin serves it.
+ */
+export async function buildMobileApp(token: string, outDir: string): Promise<void> {
+    if (!token) throw new Error("ui-harness: backend token is required");
+    const cli = join(dirname(mobileRequire.resolve("vite/package.json")), "bin/vite.js");
+    await runBuild(MOBILE, [cli, "build", "--outDir", outDir, "--emptyOutDir"], { VITE_NEXUS_API_TOKEN: token });
+}
+
+/** Runs a build script. `env` wins over the workspace's .env file. */
+async function runBuild(cwd: string, args: string[], env: Record<string, string>) {
     try {
-        await promisify(execFile)(process.execPath, [cli, "build", "--outDir", outDir], {
-            cwd: FRONTEND,
-            env: {
-                ...process.env,
-                NODE_ENV: "production",
-                // Real environment variables win over frontend/.env.
-                MAIN_VITE_NEXUS_API_URL: url,
-                MAIN_VITE_NEXUS_API_TOKEN: token,
-            },
+        await promisify(execFile)(process.execPath, args, {
+            cwd,
+            env: { ...process.env, NODE_ENV: "production", ...env },
         });
     } catch (err) {
         const { stdout = "", stderr = "" } = err as { stdout?: string; stderr?: string };
-        throw new Error(`ui-harness: electron-vite build failed\n${stdout}${stderr}`, { cause: err });
+        throw new Error(`ui-harness: building ${cwd} failed\n${stdout}${stderr}`, { cause: err });
     }
-    return join(outDir, "main/index.js");
 }
 
 export interface LaunchedApp {

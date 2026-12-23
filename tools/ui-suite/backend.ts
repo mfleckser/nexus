@@ -22,9 +22,11 @@ export interface Fault {
     /**
      * - `error`: the database fails the writes, so the API answers 500.
      * - `unreachable`: the connection drops, as with no backend there.
-     * - `hold`: requests wait until `clearFaults`, then go through. The app gives up after 5 seconds.
+     * - `bad_gateway`: a 502, as the phone app gets when the Pi is up but the backend is down.
+     * - `hold`: requests wait until `clearFaults`, then go through. The desktop app gives up
+     *   after 5 seconds, the phone app after 8.
      */
-    kind: "error" | "unreachable" | "hold";
+    kind: "error" | "unreachable" | "bad_gateway" | "hold";
     /** Only requests for this kind of row. Default: any. */
     table?: "events" | "tasks" | "projects" | "features";
     /** How many requests, the next ones first. Default: every one until `clearFaults`. */
