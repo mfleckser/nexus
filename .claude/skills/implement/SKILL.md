@@ -54,8 +54,8 @@ Arguments: `$ARGUMENTS`
 | Tier | Looks like | Planning | Agents | Review |
 |---|---|---|---|---|
 | **S** | One layer, ≤ ~3 files, obvious approach (clamp text, add a CHECK constraint, fix a label) | None | Just you | Re-read your own diff |
-| **M** | One feature across a layer or two, an approach is needed but it's clear (filter params on `GET /tasks`, the header month label) | A short plan in your head or the branch folder | Usually just you; maybe one helper for an independent piece | `code-review` at `medium`, one fix round |
-| **L** | Cross-stack, schema + API + UI, or a risky change to shared behavior (all-day events, transactional recurring edits, time-blocking) | Written plan in the branch folder: API/data contract, files, steps, test plan | You conduct; subagents build separable units | `code-review` at `high` per unit plus a final full pass, with a fix loop |
+| **M** | One feature across a layer or two, an approach is needed but it's clear (filter params on `GET /tasks`, the header month label) | A short plan in your head or the branch folder | Usually just you; maybe one helper for an independent piece | Review subagent at `medium` effort, one fix round |
+| **L** | Cross-stack, schema + API + UI, or a risky change to shared behavior (all-day events, transactional recurring edits, time-blocking) | Written plan in the branch folder: API/data contract, files, steps, test plan | You conduct; subagents build separable units | Review subagent at `high` effort per unit plus a final full pass, with a fix loop |
 
 If the task is too big for one pass, build the first slice that works on its own,
 and report the rest under **Remaining** with status `partial`. If a wrap-up message
@@ -192,21 +192,54 @@ Every review covers this branch's changes against its base, nothing else:
 
 - **S**: read that diff start to finish for leftovers, debug output, and convention
   breaks.
-- **M**: invoke the `code-review` skill at `medium` with an explicit target: the
-  branch against its base (`origin/<base>...HEAD`, plus uncommitted changes), never
-  the implicit "current diff". Fix the findings that hold up after you check them,
-  rerun verification, done.
-- `code-review` runs in the background. Wait for its result before committing, and
-  give every finding a verdict (fixed, or why not) in your summary. When it arrives,
-  before acting on any finding, check that the files it reviewed match the diff's
-  files. If not, discard it and re-run with the explicit target. If it still doesn't
-  match, review the diff by hand and say so under **Verified**.
-- **L**: `code-review` at `high` after each major unit lands (target that unit's
-  commits or files within the same base), then once more over the full diff. If the
-  change added a lot of code, run `simplify` too. Loop
-  fix → verify → re-review until a pass turns up nothing significant (at most 3
-  rounds; anything left over goes under **Follow-ups**).
-- Never use the `max` or `ultra` review levels.
+- **M**: one review (below) at `medium` effort over the whole diff. Fix the findings
+  that hold up after you check them, rerun verification, done.
+- **L**: a review at `high` effort after each major unit lands (that unit's commits
+  or files within the same base), then once more over the full diff. If the change
+  added a lot of code, have that last pass also look for duplication and needless
+  complexity. Loop fix → verify → re-review until a pass turns up nothing
+  significant (at most 3 rounds; anything left over goes under **Follow-ups**).
+- Never review at `max` effort.
+
+**How to run an M/L review.** Don't rely on a review skill such as `code-review`: it
+may not be available to you. Use the first route that works:
+
+1. **Review subagent.** Spawn a `general-purpose` agent with the `Agent` tool
+   (`opus`, at the tier's effort). This skill explicitly asks for that spawn. Don't
+   set `isolation`: a separate worktree wouldn't have your uncommitted work. Its
+   brief:
+   - the worktree's absolute path and the branch, and to `cd` there first
+   - the diff to review: the `git diff <mb>` command with the real hash, plus any
+     untracked files by name (for one L unit, its commits or files)
+   - the task spec and `decisions:`, so it can judge correctness and scope
+   - any commits already on the branch from earlier tasks or runs (`git log <mb>..`),
+     named as earlier work: context, not scope creep
+   - the checklist below
+   - read-only: no edits, commits, branch switches or subagents of its own
+   - reply with the list of files it reviewed, then each finding as file:line, what
+     goes wrong and when, and how sure it is; "no findings" if there are none
+
+   Wait for its report before committing. Before acting on it, check that the files
+   it reviewed match the diff's files. If they don't, or it failed or returned no
+   usable report, run it once more with the target corrected.
+2. **Manual fallback**, only if you have no `Agent` tool, the spawn is refused, or
+   the second try also failed. Read the same diff and the untracked files start to
+   finish yourself, once per checklist item, and write down what you find.
+
+**Checklist** (both routes):
+- **Correctness**: does what the spec and decisions say; edge cases, error paths,
+  and callers of anything whose behavior changed.
+- **Tests**: new or changed behavior is covered, and the tests would fail without
+  the change.
+- **Conventions**: follows `CLAUDE.md`, plus `frontend/CLAUDE.md` for UI.
+- **Leftovers**: debug output, commented-out code, stray files, stale comments.
+- **Scope**: nothing in this run's changes that the task didn't ask for.
+
+Give every finding a verdict (fixed, or why not). The summary's **Review** line says
+which route ran, and why if it was the manual fallback. At M/L, never report a review
+as done unless one of the two routes covered every file in the diff at that point
+(M's one round of fixes and the doc touch-ups below don't need another pass). If
+neither did, the status is `partial`, with the review under **Remaining**.
 
 Then fix anything in `CLAUDE.md` / `frontend/CLAUDE.md` that is no longer true (e.g.
 MVP Scope "open: …" lines, architecture bullets). Add something only for a genuinely
@@ -275,6 +308,7 @@ Changed: <2–5 bullets, what changed for the user, not a file list>
 Product defaults: <product questions you answered yourself, with the choice made — or "none">
 Technical decisions: <notable calls a reviewer might want to revisit — or "none">
 Verified: <tests/lint/typecheck/UI checks run and their results; anything skipped and why>
+Review: <M/L: "review subagent" or "manual fallback: <why>", then each finding with its verdict, or "no findings"; S: "own diff read"; "not run: <why>" if you stopped before step 5>
 Evidence: <1–2 items: absolute PNG path + what it shows, or a short output excerpt — or "none">
 PR section: <absolute path of the pr-section file — or "none">
 Migrations: <applied migrations, noting any that changed existing data — or "none">
