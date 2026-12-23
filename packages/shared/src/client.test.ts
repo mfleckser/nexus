@@ -107,25 +107,34 @@ describe("fetchTransport", () => {
 
         const bare = fetchTransport({
             ...options,
-            fetch: fakeFetch(() => new Response("oops", { status: 502, statusText: "Bad Gateway" })).impl,
+            fetch: fakeFetch(() => new Response("oops", { status: 500, statusText: "Internal Server Error" })).impl,
         });
         expect(await bare({ method: "GET", path: "/tasks" })).toEqual({
             ok: false,
-            status: 502,
-            message: "Request failed (502 Bad Gateway)",
+            status: 500,
+            message: "Request failed (500 Internal Server Error)",
         });
     });
 
+    it("keeps the status of the backend's own 503", async () => {
+        const answer = () => Response.json({ status: "error", db: "error" }, { status: 503 });
+        const transport = fetchTransport({ ...options, fetch: fakeFetch(answer).impl });
+        expect(await transport({ method: "GET", path: "/health" })).toMatchObject({ ok: false, status: 503 });
+    });
+
     it("reports an unreachable backend and a timeout with a null status", async () => {
-        const down = fetchTransport({
-            ...options,
-            fetch: fakeFetch(() => Promise.reject(new TypeError("fetch failed"))).impl,
-        });
-        expect(await down({ method: "GET", path: "/tasks" })).toEqual({
-            ok: false,
-            status: null,
-            message: "Can't reach the backend at https://pi.example/api/v1",
-        });
+        const answers = [
+            () => Promise.reject(new TypeError("fetch failed")),
+            () => new Response("Bad Gateway", { status: 502 }), // from the proxy in front of it
+        ];
+        for (const answer of answers) {
+            const down = fetchTransport({ ...options, fetch: fakeFetch(answer).impl });
+            expect(await down({ method: "GET", path: "/tasks" })).toEqual({
+                ok: false,
+                status: null,
+                message: "Can't reach the backend at https://pi.example/api/v1",
+            });
+        }
 
         const slow = fetchTransport({
             ...options,
