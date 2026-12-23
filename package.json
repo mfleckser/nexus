@@ -5,13 +5,16 @@
   "workspaces": [
     "packages/*",
     "frontend",
-    "mobile"
+    "mobile",
+    "tools/ui-harness",
+    "tools/ui-suite"
   ],
   "scripts": {
-    "typecheck": "npm run typecheck --workspaces --if-present",
-    "lint": "npm run lint --workspaces --if-present -- --max-warnings 0",
-    "format:check": "npm run format:check --workspaces --if-present",
-    "test": "npm test --workspaces --if-present",
-    "build": "npm run build --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces -- --max-warnings 0",
+    "format:check": "npm run format:check --workspaces",
+    "test": "npm test --workspaces",
+    "build": "npm run build --workspaces --if-present",
+    "test:ui": "npm run test:ui -w @nexus/ui-suite --"
   }
 }

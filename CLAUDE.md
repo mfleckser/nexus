@@ -10,8 +10,9 @@
   - Frontend: Electron + React + Vite + TypeScript
   - JS monorepo (npm workspaces, one root `node_modules` + lockfile): `frontend/`
     (desktop), `packages/shared` (`@nexus/shared`), `mobile/` (phone web app,
-    React + Vite). One React version across workspaces (keep the `react`/`react-dom`
-    pins in `frontend/` and `mobile/` equal)
+    React + Vite), `tools/ui-harness` (Playwright helpers), `tools/ui-suite` (UI tests).
+    One React version across workspaces (keep the `react`/`react-dom` pins in `frontend/`
+    and `mobile/` equal)
   - Backend: Python + Flask + Supabase client (PostgREST) — no ORM; schema lives in
     raw SQL migrations under `backend/supabase/migrations`, applied via the Supabase CLI
   - DB: Postgres on Supabase (separate project from Git Gains)
@@ -198,21 +199,28 @@
     parser code doesn't know fails there; teach it. The `apply_event_writes` RPC is
     only covered by its mirror in the fake;
     frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
-    `packages/shared/src` (root `npm test` runs all three); MCP tools `unittest`
-    against a fake API, and against the real Flask app on the backend's fake database
-    (`test_contract.py`: every tool needs a `test_<tool>` passing all its arguments),
-    plus a live `smoke.py` (stdio, or `--http` against a running server). Migrations on
-    the base branch are final (`backend/scripts/check_migrations.py`, in CI). Setup and
-    commands in `README.md`. CI (`.github/workflows/ci.yml`) runs everything but
-    `smoke.py`, plus lint, typecheck, Prettier, desktop and mobile builds, server boot
-    checks, a secret scan and a check for newly added vulnerable dependencies, on every
-    push and PR; a new check or workspace script belongs there too.
+    `packages/shared/src`, `node:test` for `tools/ui-harness` cleanup (root `npm test`
+    runs all of them); MCP tools `unittest` against a fake API, and against the real Flask
+    app on the backend's fake database (`test_contract.py`: every tool needs a
+    `test_<tool>` passing all its arguments), plus a live `smoke.py` (stdio, or `--http`
+    against a running server). Migrations on the base branch are final
+    (`backend/scripts/check_migrations.py`, in CI). Setup and commands in `README.md`. CI
+    (`.github/workflows/ci.yml`) runs everything but `smoke.py`, plus lint, typecheck,
+    Prettier, desktop and mobile builds, server boot checks, a secret scan and a check for
+    newly added vulnerable dependencies, on every push and PR. A new check belongs there
+    too, in the `needs` of its `all-checks` job: "All checks" is the one result to look at.
+    Every npm workspace needs `typecheck`, `lint`, `format:check` and `test` scripts.
+  - UI suite (`tools/ui-suite`, Playwright Test, `npm run test:ui`): drives the built app
+    through the main flows against the real Flask app on that same fake
+    (`backend/tests/ui_server.py`, started per run on a free port; no `.env`, dummy token),
+    and checks both the screen and what was saved. In CI it's the "UI tests" job. A new
+    user-facing flow gets a test there; how to in its `README.md`.
   - Python deps: edit `requirements.in`, never the generated `requirements.txt` (README).
 
   ## Conventions
 
   Visual design / CSS conventions live in `frontend/CLAUDE.md`.
 
-  Automated UI testing (Playwright `_electron`): launch with env `NEXUS_HIDDEN=1` so the
-  window stays hidden and out of the Dock — no focus stealing. Rendering, clicks and
-  screenshots still work.
+  Automated UI testing: use `tools/ui-harness` (see its README). It launches the app with
+  `NEXUS_HIDDEN=1`, so the window stays hidden and out of the Dock — no focus stealing.
+  Rendering, clicks and screenshots still work.
