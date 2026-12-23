@@ -22,7 +22,9 @@ const isApiMethod = (method: unknown): method is ApiMethod => METHODS.includes(m
 
 // API paths are backend-relative ("/tasks", "/events/<id>?scope=all").
 function isApiPath(path: unknown): path is string {
-    return typeof path === "string" && path.startsWith("/") && !path.startsWith("//") && !path.includes("\\");
+    if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return false;
+    // ".." must not climb out of the API prefix. (With an unusable origin no request can be sent at all.)
+    return !URL.canParse(BASE_URL) || new URL(BASE_URL + path).href.startsWith(`${new URL(BASE_URL).href}/`);
 }
 
 function errorResult(err: unknown): ApiResult {

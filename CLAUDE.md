@@ -198,9 +198,9 @@
     (parsed by pglast, `tests/migration_schema.py`): change both together. SQL the
     parser code doesn't know fails there; teach it. The `apply_event_writes` RPC is
     only covered by its mirror in the fake;
-    frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
-    `packages/shared/src`, `node:test` for `tools/ui-harness` cleanup (root `npm test`
-    runs all of them); MCP tools `unittest` against a fake API, and against the real Flask
+    `vitest` for pure helpers in `frontend/src/renderer/src/lib`, `mobile/src/lib` and
+    `packages/shared/src`, and for the main process's API client (`frontend/src/main`);
+    `node:test` for `tools/ui-harness` cleanup (root `npm test` runs all of them); MCP tools `unittest` against a fake API, and against the real Flask
     app on the backend's fake database (`test_contract.py`: every tool needs a
     `test_<tool>` passing all its arguments), plus a live `smoke.py` (stdio, or `--http`
     against a running server). Migrations on the base branch are final
@@ -214,7 +214,9 @@
     through the main flows against the real Flask app on that same fake
     (`backend/tests/ui_server.py`, started per run on a free port; no `.env`, dummy token),
     and checks both the screen and what was saved. In CI it's the "UI tests" job. A new
-    user-facing flow gets a test there; how to in its `README.md`.
+    user-facing flow gets a test there; how to in its `README.md`. `tests/boundary.spec.ts`
+    pins the renderer's security boundary: a deliberate preload or navigation change
+    updates it too.
   - Python deps: edit `requirements.in`, never the generated `requirements.txt` (README).
 
   ## Conventions
