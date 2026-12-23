@@ -150,6 +150,10 @@ request, plus the MCP tool tests and lint (below) and a desktop production build
 tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it too. "All checks" is green only
 when every job is.
 
+It also runs `backend/scripts/check_migrations.py`: a migration that's already on the base
+branch can't be edited, renamed or deleted, since the live database won't run it again,
+and a new one must sort after it.
+
 ## Agent tools (MCP)
 
 `tools/nexus-mcp` is an MCP server with 14 tools for projects (list/get), features and
@@ -168,8 +172,8 @@ It runs one of two ways, picked by `NEXUS_MCP_TRANSPORT`:
 
 ```sh
 cd tools/nexus-mcp
-python3 -m venv venv && venv/bin/pip install -r requirements.txt
-venv/bin/python -m unittest discover -s tests   # tools, http transport, OAuth; fake API
+python3 -m venv venv && venv/bin/pip install -r requirements-dev.txt
+venv/bin/python -m unittest discover -s tests   # tools (fake API and the real one, in process), http, OAuth
 venv/bin/python smoke.py                        # live: writes + deletes "ZZ test" rows
 ```
 
@@ -370,5 +374,8 @@ Supabase CLI from `backend/`:
 supabase migration new <name>
 supabase db push
 ```
+
+A schema change also goes in `backend/tests/fake_schema.py`, the fake database's copy;
+`tests/test_schema.py` fails until the two match.
 
 See `CLAUDE.md` for architecture and conventions.

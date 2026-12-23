@@ -1,2 +1,3 @@
 -r requirements.txt
+pglast==7.25  # tests: parses the migrations (tests/migration_schema.py); 7.x = Postgres 17
 ruff==0.16.9

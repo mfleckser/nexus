@@ -82,11 +82,8 @@ class TasksTest(AppTestCase):
             self.assertIsNone(self.put(t["id"], {"status": status})["completed_at"])
 
     def test_list_filters(self):
-        p1, p2, f1 = (
-            "11111111-1111-1111-1111-111111111111",
-            "22222222-2222-2222-2222-222222222222",
-            "33333333-3333-3333-3333-333333333333",
-        )
+        p1, p2 = (self.request("POST", "/api/v1/projects", {"title": t}, status=201)["id"] for t in ("P1", "P2"))
+        f1 = self.request("POST", f"/api/v1/projects/{p1}/features", {"name": "F"}, status=201)["id"]
         self.create(title="a", project_id=p1, feature_id=f1)
         b = self.create(title="b", project_id=p1)
         c = self.create(title="c", project_id=p2)
