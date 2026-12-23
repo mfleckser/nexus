@@ -1,4 +1,4 @@
-import { ApiError, type EventCreate, type Task as ApiTask, type TaskCreate } from "@nexus/shared";
+import { ApiError, type EventCreate, type TaskCreate } from "@nexus/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { agendaWindow } from "../lib/agenda";
@@ -14,22 +14,31 @@ const POLL_MS = 60_000;
 // How long an error toast stays up.
 const ERROR_MS = 6_000;
 
+type CheckOff = { id: string; status: "todo" | "complete" };
+
+// `rows` with `row` in place of its older version, or added at the end.
+const upsert = <T extends { id: string }>(rows: T[], row: T): T[] =>
+    rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
+
 const isUnreachable = (err: unknown): boolean => err instanceof ApiError && err.status === null;
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 export function useAgendaData() {
+    // What the backend last confirmed, and the offline copy.
     const [snapshot, setSnapshot] = useState<Snapshot | null>(loadSnapshot);
+    // Check-offs still being saved, oldest first: shown on top of the snapshot, so a
+    // fetch meanwhile doesn't undo them on screen, and dropping one rolls it back.
+    const [pending, setPending] = useState<readonly CheckOff[]>([]);
     const [connection, setConnection] = useState<Connection>("loading");
     const [refreshing, setRefreshing] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    // Bumped when a write starts and when it settles; a fetch that overlapped
-    // one is dropped and redone so it can't put back rows from before the write.
+    // Bumped when a write settles; a fetch that was under way is dropped and
+    // redone so it can't put back rows from before the write.
     const writeSeq = useRef(0);
     const inFlight = useRef<Promise<void> | null>(null);
-    const snapshotRef = useRef(snapshot);
-    useEffect(() => {
-        snapshotRef.current = snapshot;
-    }, [snapshot]);
+    // Each task's last check-off. The next one waits for it, so they're saved in the
+    // order they were tapped.
+    const lastCheckOff = useRef(new Map<string, Promise<unknown>>());
 
     // Applies a server-confirmed change and keeps it as the offline copy.
     const commit = useCallback((update: (s: Snapshot) => Snapshot) => {
@@ -64,7 +73,6 @@ export function useAgendaData() {
                     setSnapshot(next);
                     saveSnapshot(next);
                     setConnection("online");
-                    setError(null);
                 } catch (err) {
                     if (isUnreachable(err)) setConnection("offline");
                     else {
@@ -119,22 +127,22 @@ export function useAgendaData() {
     const setTaskComplete = useCallback(
         async (id: string, complete: boolean) => {
             if (!canWrite) return;
-            const original = snapshotRef.current?.tasks.find((t) => t.id === id);
-            if (!original) return;
-            writeSeq.current++;
-            const status = complete ? "complete" : "todo";
-            const replace = (row: ApiTask) => (s: Snapshot) => ({
-                ...s,
-                tasks: s.tasks.map((t) => (t.id === id ? row : t)),
-            });
-            setSnapshot((prev) => prev && replace({ ...original, status })(prev));
+            const edit: CheckOff = { id, status: complete ? "complete" : "todo" };
+            setPending((prev) => [...prev, edit]);
             try {
-                commit(replace(await api.updateTask(id, { status })));
+                const previous = lastCheckOff.current.get(id) ?? Promise.resolve();
+                const saving = previous.then(() => api.updateTask(id, { status: edit.status }));
+                lastCheckOff.current.set(
+                    id,
+                    saving.catch(() => {}),
+                );
+                const task = await saving;
+                commit((s) => ({ ...s, tasks: upsert(s.tasks, task) }));
             } catch (err) {
-                setSnapshot((prev) => prev && replace(original)(prev));
                 writeFailed(complete ? "Couldn't complete task" : "Couldn't reopen task", err);
             } finally {
                 writeSeq.current++;
+                setPending((prev) => prev.filter((e) => e !== edit));
             }
         },
         [canWrite, commit, writeFailed],
@@ -144,10 +152,9 @@ export function useAgendaData() {
     const createTask = useCallback(
         async (body: TaskCreate): Promise<boolean> => {
             if (!canWrite) return false;
-            writeSeq.current++;
             try {
                 const task = await api.createTask(body);
-                commit((s) => ({ ...s, tasks: [...s.tasks, task] }));
+                commit((s) => ({ ...s, tasks: upsert(s.tasks, task) }));
                 return true;
             } catch (err) {
                 writeFailed("Couldn't add task", err);
@@ -162,10 +169,9 @@ export function useAgendaData() {
     const createEvent = useCallback(
         async (body: EventCreate): Promise<boolean> => {
             if (!canWrite) return false;
-            writeSeq.current++;
             try {
                 const event = await api.createEvent(body);
-                commit((s) => ({ ...s, events: [...s.events, event] }));
+                commit((s) => ({ ...s, events: upsert(s.events, event) }));
                 return true;
             } catch (err) {
                 writeFailed("Couldn't add event", err);
@@ -177,7 +183,10 @@ export function useAgendaData() {
         [canWrite, commit, writeFailed],
     );
 
-    const tasks = useMemo(() => (snapshot ? snapshot.tasks.map(parseTask) : []), [snapshot]);
+    const tasks = useMemo(() => {
+        const status = new Map(pending.map((e) => [e.id, e.status]));
+        return (snapshot?.tasks ?? []).map((t) => parseTask({ ...t, status: status.get(t.id) ?? t.status }));
+    }, [snapshot, pending]);
     const events = useMemo(() => (snapshot ? snapshot.events.map(parseEvent) : []), [snapshot]);
     const hiddenProjectIds = useMemo(() => new Set(snapshot?.hiddenProjectIds ?? []), [snapshot]);
     const fetchedAt = useMemo(() => (snapshot ? new Date(snapshot.fetchedAt) : null), [snapshot]);

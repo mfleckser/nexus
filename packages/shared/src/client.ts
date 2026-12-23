@@ -158,6 +158,10 @@ export type FetchTransportOptions = {
     fetch?: typeof fetch;
 };
 
+// What a proxy in front of the backend (`tailscale serve`) answers when it gets no
+// answer itself. The backend's own (a 503 from /health) have a JSON body.
+const GATEWAY_ERRORS = [502, 503, 504];
+
 // Transport over fetch, for clients that talk to the backend directly.
 export function fetchTransport({
     origin,
@@ -168,6 +172,7 @@ export function fetchTransport({
 }: FetchTransportOptions): Transport {
     const base = `${origin.replace(/\/+$/, "")}${API_PREFIX}`;
     const headers = nexusHeaders(token, client);
+    const unreachable: TransportResult = { ok: false, status: null, message: `Can't reach the backend at ${base}` };
 
     return async ({ method, path, body }) => {
         const controller = new AbortController();
@@ -186,12 +191,13 @@ export function fetchTransport({
             } catch {
                 data = text;
             }
+            if (GATEWAY_ERRORS.includes(res.status) && (data === null || typeof data !== "object")) return unreachable;
             return res.ok ? { ok: true, data } : httpFailure(res.status, res.statusText, data);
         } catch {
             if (controller.signal.aborted) {
                 return { ok: false, status: null, message: "The backend took too long to respond" };
             }
-            return { ok: false, status: null, message: `Can't reach the backend at ${base}` };
+            return unreachable;
         } finally {
             clearTimeout(timer);
         }
