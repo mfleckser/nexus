@@ -226,7 +226,7 @@ class _Query:
                 TRIGGER_FUNCTIONS[trigger.function](new, old, now)
 
     def execute(self):
-        if self.db.fail_on == self.op:
+        if self.db.fail_on == self.op or (self.db.fail_on == "write" and self.op != "select"):
             raise RuntimeError("simulated DB failure")
         rows = self.db.tables[self.table]
         match = [r for r in rows if all(f(r) for f in self.filters)]
@@ -345,7 +345,7 @@ class FakeSupabase:
     def __init__(self):
         self.tables = {name: [] for name in TABLES}
         self.rows = self.tables["events"]  # the event tests' shorthand
-        self.fail_on = None  # set to "update"/"insert"/... to fail that kind of query
+        self.fail_on = None  # set to "update"/"insert"/... to fail that kind of query, "write" for all but selects
         self.fail_after_ops = None  # an rpc fails after applying this many of its ops
         self.in_rpc = False  # unique checks are deferred to the end of an rpc
         self.queries = []  # table names, in call order
