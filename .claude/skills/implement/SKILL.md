@@ -149,25 +149,23 @@ repeat until green.
 - **Frontend**: from the repo root, `npm run typecheck && npm run lint && npm test`
   (desktop app and `packages/shared`). Pure helpers in `src/renderer/src/lib` or
   `packages/shared/src` get vitest tests.
-- **UI behavior (M/L tasks with visible changes)**: drive the real app with
-  Playwright `_electron`. Always set `NEXUS_HIDDEN=1` so the window never steals focus.
-  - Playwright isn't a project dependency. Install `playwright-core` in
-    `<scratchpad>/<branch>/pw` (`npm init -y && npm i playwright-core`) and launch
-    with `executablePath` set to the default export of
-    `node_modules/electron/index.js` (repo root) and `args: [<frontend dir>]`.
+- **UI behavior (M/L tasks with visible changes)**: drive the real app with the shared
+  harness in `tools/ui-harness` (build, hidden launch, cropped screenshots, cleanup).
+  Its `README.md` has a script to copy; don't set up Playwright yourself.
+  - A change to a flow the UI suite covers (`tools/ui-suite/tests`) runs it:
+    `NEXUS_UI_PORT=<port> npm run test:ui` (own in-memory backend, no live data). A new
+    user-facing flow adds a test there.
   - If backend code changed, run it locally on your port (`port=`, default 5055):
     `NEXUS_PORT=<port> backend/start`, in the background. Restart it after more
     backend edits (no reloader). Stop it by the PID on that port only
     (`lsof -ti tcp:<port> -sTCP:LISTEN`); never `pkill` by name, which can hit Mark's
     own dev server or another agent's. If the port is already taken when you start,
     report `blocked` rather than using someone else's server.
-  - Build against that backend:
-    `MAIN_VITE_NEXUS_API_URL=http://127.0.0.1:<port> npx electron-vite build`.
-    Otherwise a plain build talks to whatever `frontend/.env` points at. When done,
-    rebuild with a plain `npx electron-vite build` so `out/` doesn't keep the test
-    URL baked in.
-  - Test data goes in the live DB: name it `ZZ test …` and delete it afterwards, in a
-    `finally`, one delete at a time so one failure doesn't leak the rest.
+  - Pass the harness that backend (`http://127.0.0.1:<port>`), or the one in
+    `frontend/.env` if backend code didn't change.
+  - Test data goes in the live DB: name it `ZZ test <branch> …` and call the harness's
+    `deleteTestRows` with that prefix in a `finally`. Delete anything it reports as
+    failed by hand.
   - Keep scripts and screenshots in `<scratchpad>/<branch>/`. Look at the
     screenshots.
 - **Evidence (any tier)**: keep 1–2 pieces that show the change works, and list them

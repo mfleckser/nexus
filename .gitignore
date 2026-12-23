@@ -5,6 +5,7 @@ out
 .eslintcache
 *.log*
 *.tsbuildinfo
+test-results
 
 venv
 .env

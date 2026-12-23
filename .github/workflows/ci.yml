@@ -197,7 +197,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # Root scripts run in every workspace: desktop, mobile, packages/shared.
+      # Root scripts run in every workspace. All but build fail if a workspace lacks the script.
       - run: npm run typecheck
       - run: npm run lint
         if: ${{ !cancelled() }}
@@ -208,12 +208,43 @@ jobs:
       - run: npm run build
         if: ${{ !cancelled() }}
 
+  # Drives the real desktop app against a throwaway in-memory backend that the suite starts
+  # itself (tools/ui-suite).
+  ui:
+    name: UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: tools/ci/install_pinned.sh backend/requirements.txt
+      - run: npm ci
+      # The app sizes its window to the screen.
+      - run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run test:ui
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: ui-test-failures
+          path: tools/ui-suite/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Green only when every job above is: "All checks" is the one to require on main. A push run
   # reports under its own name, so it can't stand in for the PR's run on the same commit.
   all-checks:
     name: All checks${{ github.event_name == 'push' && ' (push)' || '' }}
     if: ${{ always() }}
-    needs: [python-lint, backend, migrations, mcp, boot, secrets, dependencies, javascript]
+    needs: [python-lint, backend, migrations, mcp, boot, secrets, dependencies, javascript, ui]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
