@@ -180,6 +180,12 @@ repeat until green.
   and `../../backend/venv/bin/ruff check .`. If you add an endpoint agents need, add
   the tool and test it; run `smoke.py` against a local backend
   (`NEXUS_API_URL=http://127.0.0.1:<port>`) when the backend changed.
+- **CI**: before pushing, also run every check in `.github/workflows/` that your
+  change could break, even in a layer you didn't edit. Say under **Verified** which
+  ones can't run locally.
+- **Failing tests and checks**: fix the cause. Never delete, skip or loosen one to
+  get to green, unless the test itself is wrong; then say so under **Technical
+  decisions**.
 
 ## 5. Review (scaled to tier)
 
@@ -308,7 +314,7 @@ Changed: <2–5 bullets, what changed for the user, not a file list>
 Product defaults: <product questions you answered yourself, with the choice made — or "none">
 Technical decisions: <notable calls a reviewer might want to revisit — or "none">
 Verified: <tests/lint/typecheck/UI checks run and their results; anything skipped and why>
-Review: <M/L: "review subagent" or "manual fallback: <why>", then each finding with its verdict, or "no findings"; S: "own diff read"; "not run: <why>" if you stopped before step 5>
+Review: <tier, then M/L: "review subagent" or "manual fallback: <why>", then each finding with its verdict, or "no findings"; S: "own diff read"; "not run: <why>" if you stopped before step 5>
 Evidence: <1–2 items: absolute PNG path + what it shows, or a short output excerpt — or "none">
 PR section: <absolute path of the pr-section file — or "none">
 Migrations: <applied migrations, noting any that changed existing data — or "none">

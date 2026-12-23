@@ -184,8 +184,9 @@
     `/add-task` writes a task spec (settles product questions with Mark), `/conductor`
     triages tasks and runs `/implement` per task unattended, then opens one PR per
     group (stacked via `gh stack`). Independent PRs run in parallel lanes (max 3,
-    worktrees `.claude/worktrees/conductor-<n>`, backend ports 5055–5057). Only Mark
-    merges.
+    worktrees `.claude/worktrees/conductor-<n>`, backend ports 5055–5057). A PR's
+    failing GitHub checks go back through `/implement` until green (max 2 rounds).
+    Only Mark merges.
   - Tests: backend `unittest` against an in-memory fake (`tests/fake_supabase.py`);
     frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
     `packages/shared/src` (root `npm test` runs all three); MCP tools `unittest`
