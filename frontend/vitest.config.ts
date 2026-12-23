@@ -6,7 +6,7 @@ process.env.TZ = "America/Los_Angeles";
 
 export default defineConfig({
     test: {
-        include: ["src/renderer/src/lib/**/*.test.ts"],
+        include: ["src/**/*.test.{ts,tsx}"],
         environment: "node",
     },
 });
