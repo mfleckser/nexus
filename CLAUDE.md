@@ -196,7 +196,9 @@
     frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
     `packages/shared/src` (root `npm test` runs all three); MCP tools `unittest`
     against a fake API plus a live `smoke.py` (stdio, or `--http` against a running
-    server). Setup and commands in `README.md`.
+    server). Setup and commands in `README.md`. CI (`.github/workflows/ci.yml`) runs
+    everything but `smoke.py`, plus lint, typecheck and a desktop build, on every push and
+    PR; a new check or workspace script belongs there too.
 
   ## Conventions
 
