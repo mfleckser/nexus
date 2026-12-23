@@ -6,6 +6,7 @@
   "author": "Mark Fleckser",
   "scripts": {
     "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "lint": "eslint --cache .",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "tsc --noEmit -p tsconfig.web.json --composite false",
@@ -21,9 +22,9 @@
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0",
-    "axios": "^1.16.1",
+    "axios": "^1.23.0",
     "lucide-react": "^1.17.0",
-    "react-router-dom": "^7.16.0"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@electron-toolkit/eslint-config-prettier": "^3.0.0",
