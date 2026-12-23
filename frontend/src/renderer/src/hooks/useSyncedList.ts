@@ -14,12 +14,16 @@ export default function useSyncedList<T extends Row>(load: () => Promise<T[]>) {
     // Set after a failed mutation: the next load replaces state outright, since
     // sameSet (id + updated_at) can't see a rolled-back edit as out of sync.
     const forceRef = useRef(false);
+    // Optimistic edits still being saved. A load meanwhile brings the rows without
+    // them, so it applies them again.
+    const pendingRef = useRef(new Set<(prev: T[]) => T[]>());
 
     const refresh = useCallback(async () => {
         const seq = ++seqRef.current;
         const force = forceRef.current;
-        const fresh = await load();
+        const loaded = await load();
         if (seq !== seqRef.current) return;
+        const fresh = [...pendingRef.current].reduce((prev, edit) => edit(prev), loaded);
         if (force) forceRef.current = false;
         setRows((prev) => (!force && sameSet(fresh, prev) ? prev : fresh));
     }, [load]);
@@ -30,9 +34,12 @@ export default function useSyncedList<T extends Row>(load: () => Promise<T[]>) {
         async <R>(id: string, optimistic: ((prev: T[]) => T[]) | null, call: () => Promise<R>): Promise<R> => {
             const before = rowsRef.current.find((r) => r.id === id);
             seqRef.current++;
-            if (optimistic) setRows(optimistic);
+            if (optimistic) {
+                pendingRef.current.add(optimistic);
+                setRows(optimistic);
+            }
             try {
-                const result = await call();
+                const result = await call().finally(() => optimistic && pendingRef.current.delete(optimistic));
                 seqRef.current++;
                 return result;
             } catch (err) {
