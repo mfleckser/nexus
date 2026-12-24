@@ -1,0 +1,124 @@
+# Every check that runs against fakes: no secrets, no live backend, no database.
+# The same commands work locally (README, "Test and lint").
+name: CI
+
+# push covers every branch, even one whose PR has a merge conflict; pull_request tests the
+# PR merged into its base, whatever branch that is (stacked PRs).
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  # A newer push replaces the run in progress, except on main, where each merge keeps its result.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+# Within a job, checks after a failed one still run, so one run shows everything that's broken.
+jobs:
+  python-lint:
+    name: Python lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r backend/requirements-dev.txt
+      - run: ruff check backend tools
+      - run: ruff format --check backend tools
+        if: ${{ !cancelled() }}
+
+  backend:
+    name: Backend tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"] # the Pi's, the dev machine's
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests
+
+  mcp:
+    name: MCP tools tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.11", "3.12"]
+    defaults:
+      run:
+        working-directory: tools/nexus-mcp
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: tools/nexus-mcp/requirements.txt
+      - run: pip install -r requirements.txt
+      # Only tests/: smoke.py needs a live backend.
+      - run: python -m unittest discover -s tests
+
+  javascript:
+    name: JS typecheck, lint, tests, desktop build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1" # nothing here launches Electron
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Root scripts run in every workspace: desktop, mobile, packages/shared.
+      - run: npm run typecheck
+      - run: npm run lint
+        if: ${{ !cancelled() }}
+      - run: npm test
+        if: ${{ !cancelled() }}
+      - run: npm run build -w nexus
+        if: ${{ !cancelled() }}
+
+  # One check that is green only when every job above is: the one to require on main.
+  all-checks:
+    name: All checks
+    if: ${{ always() }}
+    needs: [python-lint, backend, mcp, javascript]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Fail unless every job succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do [ "$result" = success ] || exit 1; done

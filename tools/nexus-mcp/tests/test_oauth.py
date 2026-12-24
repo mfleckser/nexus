@@ -734,7 +734,7 @@ class LocalAuthTest(OAuthCase):
 class StartupTest(QuietTestCase):
     def setUp(self):
         super().setUp()
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()  # as AuthConfig resolves db_path
         self.env = {**API_ENV, "NEXUS_MCP_TRANSPORT": "http", "NEXUS_MCP_OWNER_PASSPHRASE_HASH": PASSPHRASE_HASH,
                     "NEXUS_MCP_DB": str(self.tmp / "auth.db")}  # fmt: skip
 
@@ -803,7 +803,7 @@ class StartupTest(QuietTestCase):
 class CommandTest(QuietTestCase):
     def setUp(self):
         super().setUp()
-        self.tmp = Path(tempfile.mkdtemp())
+        self.tmp = Path(tempfile.mkdtemp()).resolve()
         self.env = {"NEXUS_MCP_DB": str(self.tmp / "auth.db")}
 
     def run_main(self, *argv, env=None) -> str:

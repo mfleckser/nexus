@@ -145,6 +145,11 @@ venv/bin/ruff check . && venv/bin/ruff format --check .
 npm run typecheck && npm run lint && npm test   # repo root: frontend, mobile, packages/shared
 ```
 
+GitHub Actions (`.github/workflows/ci.yml`) runs all of this on every push and pull
+request, plus the MCP tool tests and lint (below) and a desktop production build. Python
+tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it too. "All checks" is green only
+when every job is.
+
 ## Agent tools (MCP)
 
 `tools/nexus-mcp` is an MCP server with 14 tools for projects (list/get), features and
