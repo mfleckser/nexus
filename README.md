@@ -142,13 +142,17 @@ cd backend
 venv/bin/python -m unittest discover -s tests
 venv/bin/ruff check . && venv/bin/ruff format --check .
 
-npm run typecheck && npm run lint && npm test   # repo root: frontend, mobile, packages/shared
+npm run typecheck && npm run lint && npm test   # repo root: every JS workspace
 npm run format:check   # Prettier; `npm run format -w <workspace>` fixes it
 ```
 
+Every JS workspace needs a `typecheck`, `lint`, `format:check` and `test` script, or these
+commands fail. One without unit tests says so in its `test` script (see `tools/ui-suite`).
+
 GitHub Actions (`.github/workflows/ci.yml`) runs all of this on every push and pull
-request, plus the MCP tool tests and lint (below) and production builds of the desktop and
-mobile apps. Python tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it too. It also:
+request, plus the MCP tool tests and lint (below), the UI suite (below) and production
+builds of the desktop and mobile apps. Python tests run on 3.11 (the Pi) and 3.12. Lint
+warnings fail it too. It also:
 
 - starts `backend/serve` and `tools/nexus-mcp/serve` on an arm64 machine with dummy
   settings and checks they answer (`tools/ci/boot_check.py`);
@@ -164,6 +168,21 @@ mobile apps. Python tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it t
 
 "All checks" is green only when every job is. That's the pull request's run; a push's own
 run reports as "All checks (push)".
+
+### UI suite
+
+```sh
+npm run test:ui                      # repo root: every UI test
+npm run test:ui -- -g "repeating"    # only tests whose name matches
+```
+
+The UI suite (`tools/ui-suite`) builds the desktop app and runs its main flows in a hidden
+window, against an in-memory backend it starts and stops itself: it needs `backend/venv`
+and `npm ci`, but no `.env`, and never touches the live backend or database. When CI's
+"UI tests" job fails, its `ui-test-failures` artifact has screenshots and Playwright traces.
+
+To drive the real desktop app from a script (hidden window, screenshots), use the helpers
+in `tools/ui-harness`; see its `README.md`.
 
 ### Python dependencies
 
