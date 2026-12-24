@@ -1,7 +1,8 @@
 # UI suite
 
-Regression tests for the desktop app's main flows: events, recurring edits, tasks and
-due-date pins, the projects kanban. They click through the real app in a hidden window and
+Regression tests for the desktop app's main flows: events, recurring edits, dragging, the
+month view, tasks and due-date pins, time blocks, the projects kanban, feature notes, and
+what happens when saving fails. They click through the real app in a hidden window and
 check what it shows, what the backend saved, and what's still there after a reload.
 
 ```sh
@@ -39,7 +40,15 @@ test("rename a task", async ({ open }) => {
 - **Whole state**: compare the full list (`expectShown`, `expectSaved`, `expectBoard`), so a
   change to something the test didn't touch fails it as well.
 - An error the app logs, which every error notice does, fails the test. One that causes an
-  error on purpose takes the `appErrors` fixture, checks it and empties it.
+  error on purpose takes the `appErrors` fixture and calls `expectNotice` (`notices.ts`),
+  which checks it and empties it.
+- **Failures**: `injectFault` (`backend.ts`) makes the app's requests go wrong until
+  `clearFaults` or the next test. `error`: the database fails the write, the API answers 500. `unreachable`: the connection drops. `hold`: the request waits for `clearFaults`, to
+  see the app mid-save. Narrow it with `table` and `times`; add `reads` to break reads too.
+  The test's own `api` calls always work.
+- **Rollback**: check the notice before the screen. Until it shows, the edit may not have
+  been undone yet, or even made.
+- `page.clock.fastForward` moves the app's timers on, such as its refetch every 15 seconds.
 
 ## Security boundary
 

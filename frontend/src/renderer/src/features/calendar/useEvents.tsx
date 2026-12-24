@@ -59,14 +59,18 @@ export function EventsProvider({ children }: { children: ReactNode }) {
     // it outright, since sameSet (id + updated_at) can't see a failed optimistic
     // edit. Sticky, so a poll that supersedes the refetch replaces too.
     const forceReplaceRef = useRef(false);
+    // Optimistic edits still being saved. A fetch meanwhile brings the rows without
+    // them, so it applies them again.
+    const pendingRef = useRef(new Set<(prev: CalendarEvent[]) => CalendarEvent[]>());
 
     const loadRange = useCallback(async () => {
         const target = rangeRef.current;
         // null = nothing visible yet — never fetch unbounded
         if (!target) return;
         const seq = ++fetchSeqRef.current;
-        const fresh = await eventsApi.getEvents(target.start, target.end);
+        const fetched = await eventsApi.getEvents(target.start, target.end);
         if (seq !== fetchSeqRef.current || target !== rangeRef.current) return;
+        const fresh = [...pendingRef.current].reduce((prev, edit) => edit(prev), fetched);
         const force = forceReplaceRef.current;
         forceReplaceRef.current = false;
         setEvents((prev) => (!force && sameSet(fresh, prev) ? prev : fresh));
@@ -122,9 +126,10 @@ export function EventsProvider({ children }: { children: ReactNode }) {
         ): Promise<void> => {
             const occ = occurrenceOf(event, scope);
             fetchSeqRef.current++;
+            pendingRef.current.add(optimistic);
             setEvents(optimistic);
             try {
-                await (occ ? occurrence(occ) : plain());
+                await (occ ? occurrence(occ) : plain()).finally(() => pendingRef.current.delete(optimistic));
             } catch (err) {
                 if (occ) await refetch().catch(() => restore(event));
                 else restore(event);

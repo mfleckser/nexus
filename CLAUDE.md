@@ -136,7 +136,8 @@
     secret key, clients only ever talk to the Flask API.
   - Frontend data: one React context provider per entity (`useEvents`, `useTasks`,
     `useProjects`) with optimistic updates that roll back on failure, `useNow` polling
-    plus refetch on window focus. Failures surface via `useReportError()` toasts.
+    plus refetch on window focus (edits still being saved are re-applied to what a refetch
+    brings). Failures surface via `useReportError()` toasts.
   - Mobile (`mobile/`, React + Vite, installed from Safari to the iPhone home screen):
     one agenda screen fed by `useAgendaData` (tasks, an 8-day event window,
     hidden-project ids) through `fetchTransport` with client `mobile`. It calls `/api` on
@@ -213,7 +214,8 @@
   - UI suite (`tools/ui-suite`, Playwright Test, `npm run test:ui`): drives the built app
     through the main flows against the real Flask app on that same fake
     (`backend/tests/ui_server.py`, started per run on a free port; no `.env`, dummy token),
-    and checks both the screen and what was saved. In CI it's the "UI tests" job. A new
+    and checks both the screen and what was saved. `injectFault` makes the app's requests
+    fail, drop or hang (rollback, notices, autosave). In CI it's the "UI tests" job. A new
     user-facing flow gets a test there; how to in its `README.md`. `tests/boundary.spec.ts`
     pins the renderer's security boundary: a deliberate preload or navigation change
     updates it too.

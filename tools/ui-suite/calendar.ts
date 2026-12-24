@@ -63,10 +63,52 @@ export async function clickSlot(page: Page, day: number, hour: number): Promise<
     return page.getByRole("dialog", { name: "New event" });
 }
 
-/** Opens an event's edit form: the `nth` (from 0) shown with this title, for a series. */
+/** An event on the calendar: the `nth` (from 0) shown with this title, for a series. */
+const chip = (page: Page, title: string, nth = 0) =>
+    page.locator(".event-chip, .all-day-chip").filter({ hasText: title }).nth(nth);
+
+/** Opens an event's edit form; see `chip` for `nth`. */
 export async function openEvent(page: Page, title: string, nth = 0): Promise<Locator> {
-    await page.locator(".event-chip, .all-day-chip").filter({ hasText: title }).nth(nth).click();
+    await chip(page, title, nth).click();
     return page.getByRole("dialog", { name: "Edit event" });
+}
+
+interface Drag {
+    /** Which of the events with this title, see `chip`. */
+    nth?: number;
+    /** Columns to the right. */
+    days?: number;
+    /** Down the time grid. */
+    minutes?: number;
+}
+
+/** Drags an event with the mouse, by its middle. */
+export async function dragEvent(page: Page, title: string, { nth, ...by }: Drag) {
+    await dragBy(page, chip(page, title, nth), by);
+}
+
+/** Drags the bottom edge of an event on the time grid. */
+export async function resizeEvent(page: Page, title: string, { nth, minutes }: Omit<Drag, "days">) {
+    await dragBy(page, chip(page, title, nth).locator(".event-chip-duration-adjuster"), { minutes });
+}
+
+async function dragBy(page: Page, handle: Locator, { days = 0, minutes = 0 }: Omit<Drag, "nth">) {
+    const grid = (await page.locator(".events-overlay").boundingBox())!;
+    await handle.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = (await handle.boundingBox())!;
+    const from = { x: x + width / 2, y: y + height / 2 };
+    const to = { x: from.x + (days * grid.width) / 7, y: from.y + (minutes * grid.height) / (24 * 60) };
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 5 });
+    await page.mouse.up();
+}
+
+/** Answers the question which events of a series to change. */
+export async function pickScope(page: Page, scope: string) {
+    const prompt = page.getByRole("dialog", { name: "Edit recurring event" });
+    await prompt.getByLabel(scope, { exact: true }).check();
+    await prompt.getByRole("button", { name: "OK" }).click();
 }
 
 /** An event as saved, with times as ISO strings. */
