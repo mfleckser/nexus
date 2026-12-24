@@ -204,7 +204,10 @@
     plus a live `smoke.py` (stdio, or `--http` against a running server). Migrations on
     the base branch are final (`backend/scripts/check_migrations.py`, in CI). Setup and
     commands in `README.md`. CI (`.github/workflows/ci.yml`) runs everything but
-    `smoke.py`, plus lint, typecheck and a desktop build, on every push and PR; a new check or workspace script belongs there too.
+    `smoke.py`, plus lint, typecheck, Prettier, desktop and mobile builds, server boot
+    checks, a secret scan and a check for newly added vulnerable dependencies, on every
+    push and PR; a new check or workspace script belongs there too.
+  - Python deps: edit `requirements.in`, never the generated `requirements.txt` (README).
 
   ## Conventions
 
