@@ -41,6 +41,17 @@ test("rename a task", async ({ open }) => {
 - An error the app logs, which every error notice does, fails the test. One that causes an
   error on purpose takes the `appErrors` fixture, checks it and empties it.
 
+## Security boundary
+
+`tests/boundary.spec.ts` checks what the page can't do: reach Node, the network or anything
+beyond the preload's `window.api`, leave the app's own document, or open a URL other than
+http(s) and mailto. It replaces `shell.openExternal`, so no browser opens. Update its lists
+when you change the preload API on purpose.
+
+"the OS sandboxes the page's process" needs a machine that can run Chromium's sandbox. It
+runs on macOS, and is skipped on Linux systems that deny user namespaces (Ubuntu 24.04 by
+default). The window's own settings are checked everywhere.
+
 ## Settings
 
 - `NEXUS_UI_PORT`: port for the suite's backend. Default: a free one.

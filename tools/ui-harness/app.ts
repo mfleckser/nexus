@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -76,6 +76,7 @@ export async function launchApp(main: string): Promise<LaunchedApp> {
             executablePath: frontendRequire("electron") as string,
             args: [main, `--user-data-dir=${profile}`],
             env: env as Record<string, string>,
+            chromiumSandbox: await canSandbox(),
         });
         const page = await app.firstWindow();
         await page.waitForLoadState();
@@ -85,6 +86,23 @@ export async function launchApp(main: string): Promise<LaunchedApp> {
         await close();
         throw err;
     }
+}
+
+/**
+ * Whether Chromium's sandbox can run here, as it does for users. If it can't, the app would
+ * quit at launch, so Playwright has to pass --no-sandbox (it does on Linux unless told not to).
+ */
+async function canSandbox(): Promise<boolean> {
+    if (process.platform !== "linux") return true;
+    if (process.getuid?.() === 0) return false; // Chromium refuses to run as root with it
+    // It needs user namespaces. Ubuntu 24.04 denies them to programs without an AppArmor
+    // profile, such as Electron from npm; `unshare` may have one, so trying it isn't enough.
+    const restricted = "/proc/sys/kernel/apparmor_restrict_unprivileged_userns";
+    if ((await readFile(restricted, "utf8").catch(() => "0")).trim() !== "0") return false;
+    return promisify(execFile)("unshare", ["--user", "--map-root-user", "true"]).then(
+        () => true,
+        () => false,
+    );
 }
 
 /**
