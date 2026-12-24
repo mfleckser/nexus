@@ -1,83 +1,22 @@
 """Minimal in-memory stand-in for the supabase-py query builder, covering only
 what the services use. Timestamps are stored the way PostgREST returns them
-(UTC ISO with +00:00) and compared as instants. A few Postgres behaviors are
-mimicked because the API maps them to status codes: NOT NULL (23502), CHECK
-(23514: allowed values, non-blank titles, events end after start), UNIQUE
-(23505), FK to a missing master (23503), invalid uuid / timestamp text
-(22P02 / 22007), FK on-delete cascade / set null, and generated columns
-(features.has_notes).
+(UTC ISO with +00:00) and compared as instants. The schema it enforces is
+`fake_schema.py`, which `test_schema.py` holds to the migrations. Mimicked, with
+Postgres's / PostgREST's error codes: unknown columns (PGRST204, 42703), writes
+to generated columns (428C9), NOT NULL (23502), CHECK (23514), UNIQUE (23505),
+foreign keys (23503) and their on-delete actions, invalid uuid / timestamp text
+(22P02 / 22007), defaults, generated columns and BEFORE UPDATE triggers.
 `rpc("apply_event_writes")` mirrors the SQL function of that name,
 all-or-nothing like a Postgres transaction, incl. its stale-write guard (PT409)."""
 
 import copy
+import operator
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from fake_schema import TABLES, Call
 from supabase import PostgrestAPIError
-
-TIMESTAMP_COLS = {
-    "start_at", "end_at", "recurrence_end_at", "original_start_at",
-    "due_at", "completed_at", "created_at", "updated_at",
-}  # fmt: skip
-
-CREATED_VIA = {None, "desktop", "mobile", "agent"}
-
-TABLES = {
-    "events": {
-        "defaults": {
-            "title": None, "description": None, "category": None, "all_day": None, "timezone": "UTC",
-            "rrule": None, "recurrence_end_at": None, "exdates": [], "recurring_event_id": None,
-            "original_start_at": None, "created_via": None,
-        },
-        "not_null": {"title", "start_at", "end_at", "timezone", "exdates"},
-        "nonblank": {"title"},
-        "checks": {"created_via": CREATED_VIA},
-        "unique": ("recurring_event_id", "original_start_at"),  # deferrable in SQL
-        "row_check": lambda r: _instant(r["end_at"]) > _instant(r["start_at"]),
-    },
-    "tasks": {
-        "defaults": {
-            "title": None, "description": None, "status": "todo", "due_at": None, "completed_at": None,
-            "project_id": None, "feature_id": None, "event_id": None, "created_via": None,
-        },
-        "not_null": {"title", "status"},
-        "nonblank": {"title"},
-        "checks": {"status": {"todo", "active", "blocked", "complete", "cancelled"}, "created_via": CREATED_VIA},
-    },
-    "projects": {
-        "defaults": {
-            "title": None, "description": None, "type": None, "status": "active", "notes": None,
-            "notes_updated_at": None, "show_tasks_in_main_view": True, "created_via": None,
-        },
-        "not_null": {"title", "description", "show_tasks_in_main_view"},
-        "nonblank": {"title"},
-        "checks": {
-            "type": {None, "coding", "learning", "fitness", "other"},
-            "status": {None, "planning", "active", "paused", "complete", "archived"},
-            "created_via": CREATED_VIA,
-        },
-    },
-    "features": {
-        "defaults": {
-            "project_id": None, "name": None, "notes": None, "notes_updated_at": None, "created_via": None,
-        },
-        "not_null": {"project_id", "name"},
-        "nonblank": {"name"},
-        "checks": {"created_via": CREATED_VIA},
-        "generated": {"has_notes": lambda r: bool(r["notes"] and re.search(r"\S", r["notes"]))},
-    },
-}  # fmt: skip
-
-# (child table, child column, parent table, on delete)
-FOREIGN_KEYS = [
-    ("events", "recurring_event_id", "events", "cascade"),
-    ("tasks", "event_id", "events", "set null"),
-    ("tasks", "project_id", "projects", "set null"),
-    ("tasks", "feature_id", "features", "set null"),
-    ("features", "project_id", "projects", "cascade"),
-]
-CHECKED_FOREIGN_KEYS = {("events", "recurring_event_id"), ("tasks", "event_id")}
 
 
 def _pg_error(code, message):
@@ -92,27 +31,66 @@ def _instant(value):
     return (dt if dt.tzinfo else dt.replace(tzinfo=UTC)).astimezone(UTC)
 
 
-def _check_uuid(col, value):
-    if value is not None and (col == "id" or col.endswith("_id")):
-        try:
-            uuid.UUID(str(value))
-        except ValueError:
-            raise _pg_error("22P02", f'invalid input syntax for type uuid: "{value}"') from None
+def _timestamp(value):
+    return _instant(value).isoformat()
 
 
-def _store(col, value):
-    if value is None:
-        return None
-    _check_uuid(col, value)
-    if col in TIMESTAMP_COLS:
-        return _instant(value).isoformat()
-    if col == "exdates":
-        return [_instant(x).isoformat() for x in value]
-    return value
+def _uuid(value):
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        raise _pg_error("22P02", f'invalid input syntax for type uuid: "{value}"') from None
 
 
-def _cmp(col, value):
-    return _instant(value) if col in TIMESTAMP_COLS else value
+# Column type -> how a written value is checked and stored. A new type needs an entry.
+STORE = {
+    "text": lambda value: value,
+    "boolean": lambda value: value,
+    "uuid": _uuid,
+    "timestamptz": _timestamp,
+    "timestamptz[]": lambda values: [_timestamp(v) for v in values],
+}
+
+
+def _cmp(column, value):
+    return _instant(value) if column.type == "timestamptz" else value
+
+
+def _nonblank(text):
+    return text is not None and re.search(r"\S", text) is not None
+
+
+def _holds(check, row, columns):
+    """Whether a row passes a CHECK (a tuple, see fake_schema.py). As in SQL, a
+    comparison with null passes."""
+    kind, col, *rest = check
+    value = row[col]
+    if kind == "nonblank":
+        return value is None or _nonblank(value)
+    if kind == "in":
+        return value is None or value in rest[0]
+    other = row[rest[0]]
+    if kind == ">":
+        return value is None or other is None or _cmp(columns[col], value) > _cmp(columns[rest[0]], other)
+    if kind == "both_or_neither":
+        return (value is None) == (other is None)
+    if kind == "not_both":
+        return value is None or other is None
+    raise NotImplementedError(f"check {kind!r}")
+
+
+def _set_updated_at(new, old, now):
+    new["updated_at"] = now
+
+
+def _set_notes_updated_at(new, old, now):
+    if new["notes"] != old["notes"]:
+        new["notes_updated_at"] = now
+
+
+# What fake_schema.py can name as a default / a trigger's function.
+DEFAULT_FUNCTIONS = {"now": lambda now: now, "gen_random_uuid": lambda now: str(uuid.uuid4())}
+TRIGGER_FUNCTIONS = {"set_updated_at": _set_updated_at, "set_notes_updated_at": _set_notes_updated_at}
 
 
 class _Result:
@@ -124,6 +102,7 @@ class _Query:
     def __init__(self, db, table):
         self.db = db
         self.table = table
+        self.schema = TABLES[table]
         self.op = "select"
         self.payload = None
         self.filters = []
@@ -135,6 +114,8 @@ class _Query:
     def select(self, *columns):
         names = [c.strip() for col in columns for c in col.split(",")]
         self.columns = None if names in ([], ["*"]) else names
+        for name in self.columns or ():
+            self._column(name)
         return self
 
     def insert(self, row):
@@ -154,29 +135,42 @@ class _Query:
         self.negate = True
         return self
 
+    def _column(self, name):
+        if name not in self.schema.columns:
+            raise _pg_error("42703", f"column {self.table}.{name} does not exist")
+        return self.schema.columns[name]
+
     def _filter(self, fn):
         negate, self.negate = self.negate, False
         self.filters.append((lambda r: not fn(r)) if negate else fn)
         return self
 
+    def _compare(self, c, v, op):
+        column = self._column(c)
+        if v is not None:
+            v = STORE[column.type](v)  # malformed ids and timestamps are errors
+        return self._filter(lambda r: r[c] is not None and op(_cmp(column, r[c]), _cmp(column, v)))
+
     def eq(self, c, v):
-        _check_uuid(c, v)
-        return self._filter(lambda r: r[c] is not None and _cmp(c, r[c]) == _cmp(c, v))
+        return self._compare(c, v, operator.eq)
 
     def lt(self, c, v):
-        return self._filter(lambda r: r[c] is not None and _cmp(c, r[c]) < _cmp(c, v))
+        return self._compare(c, v, operator.lt)
 
     def gt(self, c, v):
-        return self._filter(lambda r: r[c] is not None and _cmp(c, r[c]) > _cmp(c, v))
+        return self._compare(c, v, operator.gt)
 
     def gte(self, c, v):
-        return self._filter(lambda r: r[c] is not None and _cmp(c, r[c]) >= _cmp(c, v))
+        return self._compare(c, v, operator.ge)
 
     def is_(self, c, v):
         assert v == "null"
+        self._column(c)
         return self._filter(lambda r: r[c] is None)
 
     def in_(self, c, values):
+        store = STORE[self._column(c).type]
+        values = [store(v) for v in values]
         return self._filter(lambda r: r[c] in values)
 
     def or_(self, expr):
@@ -186,6 +180,7 @@ class _Query:
         return self._filter(lambda r: r["recurrence_end_at"] is None or _instant(r["recurrence_end_at"]) > bound)
 
     def order(self, column):
+        self._column(column)
         self.ordering.append(column)
         return self
 
@@ -193,25 +188,42 @@ class _Query:
         self.row_limit = n
         return self
 
-    def _check_values(self, row, cols):
-        schema = TABLES[self.table]
-        for c in cols:
-            if c in schema["not_null"] and row.get(c) is None:
-                raise _pg_error("23502", f'null value in column "{c}" of relation "{self.table}"')
-            allowed = schema.get("checks", {}).get(c)
-            blank = c in schema.get("nonblank", ()) and isinstance(row.get(c), str) and not row[c].strip()
-            if (allowed is not None and row.get(c) not in allowed) or blank:
-                raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
+    def _parse(self, payload):
+        """The payload as stored values; rejects columns that can't be written."""
+        for c in payload:
+            if c not in self.schema.columns:
+                if self.db.in_rpc:  # plain SQL, no PostgREST schema cache in front
+                    raise _pg_error("42703", f'column "{c}" of relation "{self.table}" does not exist')
+                raise _pg_error("PGRST204", f"Could not find the '{c}' column of '{self.table}' in the schema cache")
+            if self.schema.columns[c].generated:
+                raise _pg_error("428C9", f'column "{c}" is a generated column')
+        return {c: None if v is None else STORE[self.schema.columns[c].type](v) for c, v in payload.items()}
 
-    def _check_rows(self, rows):
-        """Table CHECKs over whole rows, as they'd be written."""
-        check = TABLES[self.table].get("row_check")
-        if check and not all(check(r) for r in rows):
-            raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint')
+    def _finish(self, row):
+        """Compute a row's generated columns, then check it as it would be written."""
+        for c, column in self.schema.columns.items():
+            if column.generated:
+                kind, source = column.generated
+                assert kind == "nonblank", kind
+                row[c] = _nonblank(row[source])
+        for c, column in self.schema.columns.items():
+            if column.not_null and row[c] is None:
+                raise _pg_error(
+                    "23502", f'null value in column "{c}" of relation "{self.table}" violates not-null constraint'
+                )
+        for name, check in self.schema.checks.items():
+            if not _holds(check, row, self.schema.columns):
+                raise _pg_error("23514", f'new row for relation "{self.table}" violates check constraint "{name}"')
 
-    def _generate(self, row):
-        for col, value_of in TABLES[self.table].get("generated", {}).items():
-            row[col] = value_of(row)
+    def _default(self, column, now):
+        if isinstance(column.default, Call):
+            return DEFAULT_FUNCTIONS[column.default.function](now)
+        return copy.deepcopy(column.default)
+
+    def _run_triggers(self, new, old, updated, now):
+        for _, trigger in sorted(self.schema.triggers.items()):  # Postgres fires them by name
+            if not trigger.columns or updated & set(trigger.columns):
+                TRIGGER_FUNCTIONS[trigger.function](new, old, now)
 
     def execute(self):
         if self.db.fail_on == self.op:
@@ -221,17 +233,14 @@ class _Query:
         if self.op == "select":
             # Stable sorts applied last-key-first give multi-column ordering; nulls last.
             for col in reversed(self.ordering):
-                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(c, r[c]) if r[c] is not None else 0))
+                match.sort(key=lambda r, c=col: (r[c] is None, _cmp(self._column(c), r[c]) if r[c] is not None else 0))
             out = [{c: r[c] for c in self.columns} if self.columns else r for r in match[: self.row_limit]]
             return _Result(copy.deepcopy(out))
         if self.op == "insert":
+            values = self._parse(self.payload)
             now = self.db.tick()
-            row = {"id": str(uuid.uuid4()), "created_at": now, "updated_at": now}
-            row.update(copy.deepcopy(TABLES[self.table]["defaults"]))
-            row.update({k: _store(k, v) for k, v in self.payload.items()})
-            self._check_values(row, row.keys())
-            self._check_rows([row])
-            self._generate(row)
+            row = {c: self._default(column, now) for c, column in self.schema.columns.items()} | values
+            self._finish(row)
             self.db.check_foreign_keys(self.table, [row])
             rows.append(row)
             try:
@@ -243,15 +252,16 @@ class _Query:
         if self.op == "update":
             if not self.payload:
                 raise RuntimeError("empty update")  # PostgREST rejects these too
-            values = {k: _store(k, v) for k, v in self.payload.items()}
-            self._check_values(values, values.keys())
+            values = self._parse(self.payload)
             now = self.db.tick()
-            self._check_rows([{**r, **values} for r in match])
-            self.db.check_foreign_keys(self.table, [{**r, **values} for r in match])
             before = copy.deepcopy(match)
-            for r in match:
-                r.update(values, updated_at=now)
-                self._generate(r)
+            updated = [{**r, **values} for r in match]
+            for new, old in zip(updated, before, strict=True):
+                self._run_triggers(new, old, values.keys(), now)
+                self._finish(new)
+            self.db.check_foreign_keys(self.table, updated)
+            for r, new in zip(match, updated, strict=True):
+                r.update(new)
             try:
                 self.db.check_unique(self.table)
             except PostgrestAPIError:
@@ -352,17 +362,17 @@ class FakeSupabase:
         return _Query(self, name)
 
     def check_unique(self, table):
-        cols = TABLES[table].get("unique")
-        if not cols or self.in_rpc:
-            return
-        seen = set()
-        for r in self.tables[table]:
-            key = tuple(_cmp(c, r[c]) if r[c] is not None else None for c in cols)
-            if None in key:
-                continue  # NULLs are distinct in a unique constraint
-            if key in seen:
-                raise _pg_error("23505", f'duplicate key value violates unique constraint on "{table}"')
-            seen.add(key)
+        for name, unique in TABLES[table].unique.items():
+            if self.in_rpc and unique.deferrable:
+                continue
+            seen = set()
+            for r in self.tables[table]:
+                key = tuple(None if r[c] is None else _cmp(TABLES[table].columns[c], r[c]) for c in unique.columns)
+                if None in key:
+                    continue  # NULLs are distinct in a unique constraint
+                if key in seen:
+                    raise _pg_error("23505", f'duplicate key value violates unique constraint "{name}"')
+                seen.add(key)
 
     def rpc(self, name, params):
         assert name == "apply_event_writes", name
@@ -370,15 +380,12 @@ class FakeSupabase:
         return _Rpc(self, params["ops"], params.get("result_id"))
 
     def check_foreign_keys(self, table, rows):
-        """Only events.recurring_event_id and tasks.event_id are checked (other
-        tests use made-up ids)."""
-        for child, col, parent, _ in FOREIGN_KEYS:
-            if (child, col) not in CHECKED_FOREIGN_KEYS or child != table:
-                continue
-            ids = {r["id"] for r in self.tables[parent]}
-            for r in rows:
-                if r.get(col) is not None and r[col] not in ids:
-                    raise _pg_error("23503", f'insert or update on table "{table}" violates foreign key on "{col}"')
+        for name, fk in TABLES[table].foreign_keys.items():
+            ids = {r["id"] for r in self.tables[fk.parent]}
+            if any(r[fk.column] is not None and r[fk.column] not in ids for r in rows):
+                raise _pg_error(
+                    "23503", f'insert or update on table "{table}" violates foreign key constraint "{name}"'
+                )
 
     def delete_rows(self, table, ids):
         """Delete rows by id, applying FK on-delete actions."""
@@ -386,12 +393,15 @@ class FakeSupabase:
             return
         rows = self.tables[table]
         rows[:] = [r for r in rows if r["id"] not in ids]
-        for child, col, parent, action in FOREIGN_KEYS:
-            if parent != table:
-                continue
-            children = [r for r in self.tables[child] if r[col] in ids]
-            if action == "cascade":
-                self.delete_rows(child, {r["id"] for r in children})
-            else:
-                for r in children:
-                    r[col] = None
+        for child, schema in TABLES.items():
+            for fk in schema.foreign_keys.values():
+                if fk.parent != table:
+                    continue
+                children = [r for r in self.tables[child] if r[fk.column] in ids]
+                if fk.on_delete == "cascade":
+                    self.delete_rows(child, {r["id"] for r in children})
+                elif fk.on_delete == "set null":
+                    for r in children:
+                        r[fk.column] = None
+                else:
+                    raise NotImplementedError(f"on delete {fk.on_delete}")

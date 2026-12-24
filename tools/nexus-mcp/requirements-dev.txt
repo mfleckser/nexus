@@ -1,0 +1,2 @@
+-r requirements.txt
+-r ../../backend/requirements-dev.txt  # tests/test_contract.py runs the real API in process

@@ -192,13 +192,19 @@
     worktrees `.claude/worktrees/conductor-<n>`, backend ports 5055–5057). A PR's
     failing GitHub checks go back through `/implement` until green (max 2 rounds).
     Only Mark merges.
-  - Tests: backend `unittest` against an in-memory fake (`tests/fake_supabase.py`);
+  - Tests: backend `unittest` against an in-memory fake (`tests/fake_supabase.py`),
+    whose schema (`tests/fake_schema.py`) `test_schema.py` compares with the migrations
+    (parsed by pglast, `tests/migration_schema.py`): change both together. SQL the
+    parser code doesn't know fails there; teach it. The `apply_event_writes` RPC is
+    only covered by its mirror in the fake;
     frontend `vitest` for pure helpers in `src/renderer/src/lib`, `mobile/src/lib` and
     `packages/shared/src` (root `npm test` runs all three); MCP tools `unittest`
-    against a fake API plus a live `smoke.py` (stdio, or `--http` against a running
-    server). Setup and commands in `README.md`. CI (`.github/workflows/ci.yml`) runs
-    everything but `smoke.py`, plus lint, typecheck and a desktop build, on every push and
-    PR; a new check or workspace script belongs there too.
+    against a fake API, and against the real Flask app on the backend's fake database
+    (`test_contract.py`: every tool needs a `test_<tool>` passing all its arguments),
+    plus a live `smoke.py` (stdio, or `--http` against a running server). Migrations on
+    the base branch are final (`backend/scripts/check_migrations.py`, in CI). Setup and
+    commands in `README.md`. CI (`.github/workflows/ci.yml`) runs everything but
+    `smoke.py`, plus lint, typecheck and a desktop build, on every push and PR; a new check or workspace script belongs there too.
 
   ## Conventions
 

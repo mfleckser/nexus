@@ -57,8 +57,23 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: backend/requirements*.txt
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests
+
+  # The live database never re-runs a migration, so one that's on the base branch is final.
+  migrations:
+    name: Migrations only added
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the base branch and the history shared with it
+      - run: python3 backend/scripts/check_migrations.py "$BASE"
+        env:
+          # The PR's base; for a push, main (for a push to main, what main was before it).
+          BASE: ${{ github.base_ref && format('origin/{0}', github.base_ref) || github.ref == 'refs/heads/main' && github.event.before || 'origin/main' }}
 
   mcp:
     name: MCP tools tests (Python ${{ matrix.python }})
@@ -79,8 +94,10 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           cache: pip
-          cache-dependency-path: tools/nexus-mcp/requirements.txt
-      - run: pip install -r requirements.txt
+          cache-dependency-path: |
+            tools/nexus-mcp/requirements*.txt
+            backend/requirements*.txt
+      - run: pip install -r requirements-dev.txt # the backend's too: test_contract.py runs the real API
       # Only tests/: smoke.py needs a live backend.
       - run: python -m unittest discover -s tests
 
@@ -112,7 +129,7 @@ jobs:
   all-checks:
     name: All checks
     if: ${{ always() }}
-    needs: [python-lint, backend, mcp, javascript]
+    needs: [python-lint, backend, migrations, mcp, javascript]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
