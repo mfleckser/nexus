@@ -15,6 +15,7 @@
     "format:check": "npm run format:check --workspaces",
     "test": "npm test --workspaces",
     "build": "npm run build --workspaces --if-present",
-    "test:ui": "npm run test:ui -w @nexus/ui-suite --"
+    "test:ui": "npm run test:ui -w @nexus/ui-suite --",
+    "test:ui:mobile": "npm run test:ui:mobile -w @nexus/ui-suite --"
   }
 }

@@ -1,9 +1,10 @@
 # UI suite
 
-Regression tests for the desktop app's main flows: events, recurring edits, dragging, the
-month view, tasks and due-date pins, time blocks, the projects kanban, feature notes, and
-what happens when saving fails. They click through the real app in a hidden window and
-check what it shows, what the backend saved, and what's still there after a reload.
+Regression tests for the desktop app, and for the phone app ([below](#mobile-suite)). The
+desktop app's cover its main flows: events, recurring edits, dragging, the month view, tasks
+and due-date pins, time blocks, the projects kanban, feature notes, and what happens when
+saving fails. They click through the real app in a hidden window and check what it shows,
+what the backend saved, and what's still there after a reload.
 
 ```sh
 npm run test:ui                            # from the repo root
@@ -43,9 +44,10 @@ test("rename a task", async ({ open }) => {
   error on purpose takes the `appErrors` fixture and calls `expectNotice` (`notices.ts`),
   which checks it and empties it.
 - **Failures**: `injectFault` (`backend.ts`) makes the app's requests go wrong until
-  `clearFaults` or the next test. `error`: the database fails the write, the API answers 500. `unreachable`: the connection drops. `hold`: the request waits for `clearFaults`, to
-  see the app mid-save. Narrow it with `table` and `times`; add `reads` to break reads too.
-  The test's own `api` calls always work.
+  `clearFaults` or the next test. `error`: the database fails the write, the API answers 500.
+  `unreachable`: the connection drops. `bad_gateway`: a 502. `hold`: the request waits for
+  `clearFaults`, to see the app mid-save. Narrow it with `table` and `times`; add `reads` to
+  break reads too. The test's own `api` calls always work.
 - **Rollback**: check the notice before the screen. Until it shows, the edit may not have
   been undone yet, or even made.
 - `page.clock.fastForward` moves the app's timers on, such as its refetch every 15 seconds.
@@ -58,8 +60,30 @@ http(s) and mailto. It replaces `shell.openExternal`, so no browser opens. Updat
 when you change the preload API on purpose.
 
 "the OS sandboxes the page's process" needs a machine that can run Chromium's sandbox. It
-runs on macOS, and is skipped on Linux systems that deny user namespaces (Ubuntu 24.04 by
-default). The window's own settings are checked everywhere.
+runs on macOS and in CI, which allows user namespaces for it, and is skipped on other Linux
+systems that deny them (Ubuntu 24.04 by default). The window's own settings are checked
+everywhere.
+
+## Mobile suite
+
+`mobile/` tests the phone app: the agenda, checking tasks off, quick add, and what happens
+when the backend can't be reached or a save fails.
+
+```sh
+npm run test:ui:mobile                         # from the repo root; same options as test:ui
+npm run test:ui:mobile -- --project=webkit     # one browser
+```
+
+It runs the production build in two browsers the size of a phone: Chromium, and WebKit,
+Safari's engine. The first run downloads them. The same test backend serves the app and its
+API on one address, as `tailscale serve` does on the Pi, so the `unreachable` fault with
+`reads` takes the app's own files away too.
+
+Tests use Playwright's `page` (`mobile/fixtures.ts`): seed, then `page.goto("/")`. Compare the
+whole agenda with `expectAgenda` (`mobile/agenda.ts`). Failed requests make the browser log
+errors, so tests that cause them set `test.use({ failedRequests: true })`. The phone gives up
+on a request after 8 seconds of the app's clock: don't `fastForward` past that while one is
+held.
 
 ## Settings
 
@@ -67,4 +91,5 @@ default). The window's own settings are checked everywhere.
 - `NEXUS_UI_TODAY`: run as if on another day, e.g. `2027-03-13`, the day before a DST change.
 - `NEXUS_UI_TZ`: time zone of the app and the tests. Default: `America/New_York`.
 - `NEXUS_UI_BACKEND_URL`: use a running test backend instead of starting one. It must take the
-  suite's token and serve `POST /__test__/reset`; any other backend is refused.
+  suite's token and serve `POST /__test__/reset`; any other backend is refused. Desktop suite
+  only.

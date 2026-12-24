@@ -54,7 +54,7 @@ test("the window has the sandbox and isolation settings on", async ({ boundary: 
         }),
     ]);
     // Chromium's switch for turning all sandboxing off, which the settings don't show. The
-    // next test catches it for real, but not on GitHub's runners.
+    // next test catches it for real, but not on every machine.
     expect(await readFile(process.env.NEXUS_UI_MAIN!, "utf8")).not.toContain("no-sandbox");
 });
 
@@ -69,7 +69,9 @@ test("the OS sandboxes the page's process", async ({ boundary: { app } }) => {
     });
     // The harness has to launch without it on Linux systems that deny user namespaces. The
     // settings test above still covers the app's side there.
-    test.skip(switchedOff, "Chromium's sandbox can't run on this machine");
+    // GitHub's runners allow it (ci.yml), so there it must run.
+    test.skip(switchedOff && !process.env.CI, "Chromium's sandbox can't run on this machine");
+    expect(switchedOff).toBe(false);
     if (process.platform === "linux") {
         expect(await readFile(`/proc/${pid}/status`, "utf8")).toMatch(/^Seccomp:\s*2$/m);
     } else {
