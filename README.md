@@ -143,16 +143,40 @@ venv/bin/python -m unittest discover -s tests
 venv/bin/ruff check . && venv/bin/ruff format --check .
 
 npm run typecheck && npm run lint && npm test   # repo root: frontend, mobile, packages/shared
+npm run format:check   # Prettier; `npm run format -w <workspace>` fixes it
 ```
 
 GitHub Actions (`.github/workflows/ci.yml`) runs all of this on every push and pull
-request, plus the MCP tool tests and lint (below) and a desktop production build. Python
-tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it too. "All checks" is green only
-when every job is.
+request, plus the MCP tool tests and lint (below) and production builds of the desktop and
+mobile apps. Python tests run on 3.11 (the Pi) and 3.12. Lint warnings fail it too. It also:
 
-It also runs `backend/scripts/check_migrations.py`: a migration that's already on the base
-branch can't be edited, renamed or deleted, since the live database won't run it again,
-and a new one must sort after it.
+- starts `backend/serve` and `tools/nexus-mcp/serve` on an arm64 machine with dummy
+  settings and checks they answer (`tools/ci/boot_check.py`);
+- scans the files and the history for secrets with gitleaks. Its rules, and any exception,
+  are in `.gitleaks.toml`. If it finds a real one, replace that secret first: the repo is
+  public, so deleting the line doesn't help;
+- fails if the change brings in a dependency with a known high or critical vulnerability,
+  looked up in [OSV](https://osv.dev) (`tools/ci/new_vulnerabilities.py`). Ones that `main`
+  (or the PR's base) already has are only listed;
+- runs `backend/scripts/check_migrations.py`: a migration that's already on the base branch
+  can't be edited, renamed or deleted, since the live database won't run it again, and a
+  new one must sort after it.
+
+"All checks" is green only when every job is. That's the pull request's run; a push's own
+run reports as "All checks (push)".
+
+### Python dependencies
+
+`requirements.txt` (backend and `tools/nexus-mcp`) pins every package, including indirect
+ones, so an upstream release can't change what CI tests or the Pi installs (CI fails if one
+is missing; `requirements-dev.txt` is written by hand, so pin its packages' own dependencies
+there too). It's generated:
+edit `requirements.in`, then run this in the same folder (`--upgrade` also moves the
+existing pins to their latest versions):
+
+```sh
+uv pip compile --universal --python-version 3.11 requirements.in -o requirements.txt
+```
 
 ## Agent tools (MCP)
 

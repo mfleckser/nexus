@@ -1,0 +1,30 @@
+# Secret scan (CI job "Secret scan"): gitleaks' own rules plus Nexus's secrets.
+# A false positive gets an [[allowlists]] entry here for that exact value or path, with a reason.
+title = "Nexus"
+
+[extend]
+useDefault = true
+
+# NEXUS_API_TOKEN (and the connector's OAuth tokens) come from secrets.token_urlsafe(32): 43
+# URL-safe base64 characters, whatever they're called or wherever they're pasted. The entropy
+# floor skips long identifiers; the last class skips SHA-256 checksums (43 characters + "=").
+[[rules]]
+id = "nexus-token"
+description = "Nexus token (secrets.token_urlsafe(32))"
+regex = '''(?:^|[^A-Za-z0-9_-]|\\[nrt])([A-Za-z0-9_-]{43})(?:$|[^A-Za-z0-9_=-])'''
+secretGroup = 1
+entropy = 4.3
+
+[[rules]]
+id = "supabase-secret-key"
+description = "Supabase secret key"
+regex = '''\bsb_secret_[A-Za-z0-9_-]{16,}'''
+keywords = ["sb_secret_"]
+
+# The connector's owner passphrase, hashed: guessable offline once public. The `$`s may be
+# escaped for a shell.
+[[rules]]
+id = "argon2-hash"
+description = "argon2 hash (NEXUS_MCP_OWNER_PASSPHRASE_HASH)"
+regex = '''argon2(?:id|i|d)[\\$]+v=\d+[\\$]+m=\d+,t=\d+,p=\d+[\\$]+[A-Za-z0-9+/]{8,}[\\$]+[A-Za-z0-9+/]{16,}'''
+keywords = ["argon2"]
