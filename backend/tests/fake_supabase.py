@@ -401,7 +401,10 @@ class FakeSupabase:
                 if fk.on_delete == "cascade":
                     self.delete_rows(child, {r["id"] for r in children})
                 elif fk.on_delete == "set null":
+                    now = self.tick()
                     for r in children:
+                        old = dict(r)
                         r[fk.column] = None
+                        _Query(self, child)._run_triggers(r, old, {fk.column}, now)  # an update like any other
                 else:
                     raise NotImplementedError(f"on delete {fk.on_delete}")

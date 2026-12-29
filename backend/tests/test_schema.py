@@ -275,6 +275,15 @@ class FakeRejectsTest(unittest.TestCase):
         self.assertEqual(edited["notes_updated_at"], edited["updated_at"])
         self.assertEqual(update(notes="x")["notes_updated_at"], edited["notes_updated_at"])  # unchanged text
 
+    def test_a_delete_that_clears_a_link_fires_update_triggers(self):
+        ev = self.insert("events", **self.EVENT)
+        linked, other = self.insert("tasks", title="T", event_id=ev["id"]), self.insert("tasks", title="U")
+        self.db.table("events").delete().eq("id", ev["id"]).execute()
+        cleared, untouched = self.db.tables["tasks"]
+        self.assertEqual({**cleared, "updated_at": None}, {**linked, "event_id": None, "updated_at": None})
+        self.assertGreater(cleared["updated_at"], linked["updated_at"])
+        self.assertEqual(untouched, other)
+
 
 if __name__ == "__main__":
     unittest.main()
