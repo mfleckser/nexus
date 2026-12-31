@@ -229,6 +229,9 @@ jobs:
           cache-dependency-path: backend/requirements*.txt
       - run: tools/ci/install_pinned.sh backend/requirements.txt
       - run: npm ci
+      # Ubuntu denies Chromium's sandbox to Electron from npm. Allow it, so the app runs with
+      # it as it does for users (tests/boundary.spec.ts checks it).
+      - run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The app sizes its window to the screen.
       - run: xvfb-run --auto-servernum --server-args="-screen 0 1600x1000x24" npm run test:ui
       - uses: actions/upload-artifact@v7
@@ -239,18 +242,52 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+  # The phone app in a phone-sized Chromium and WebKit, the engine of the iPhone it's used on,
+  # against the same kind of backend.
+  ui-mobile:
+    name: Mobile UI tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements*.txt
+      - run: tools/ci/install_pinned.sh backend/requirements.txt
+      - run: npm ci
+      - run: npx playwright install-deps webkit
+      - run: npm run test:ui:mobile # downloads the browsers first
+      - uses: actions/upload-artifact@v7
+        if: ${{ failure() }}
+        with:
+          name: mobile-ui-test-failures
+          path: tools/ui-suite/mobile/test-results
+          if-no-files-found: ignore
+          retention-days: 14
+
   # Green only when every job above is: "All checks" is the one to require on main. A push run
   # reports under its own name, so it can't stand in for the PR's run on the same commit.
   all-checks:
     name: All checks${{ github.event_name == 'push' && ' (push)' || '' }}
     if: ${{ always() }}
-    needs: [python-lint, backend, migrations, mcp, boot, secrets, dependencies, javascript, ui]
+    needs: [python-lint, backend, migrations, mcp, boot, secrets, dependencies, javascript, ui, ui-mobile]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Fail unless every job succeeded
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Also fails if a job in this file is missing from `needs`.
+      - run: python3 tools/ci/all_checks.py
         env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$RESULTS"
-          for result in $RESULTS; do [ "$result" = success ] || exit 1; done
+          NEEDS: ${{ toJSON(needs) }}
